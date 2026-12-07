@@ -1,0 +1,41 @@
+name: danu-suite
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  linux-cpu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libnuma-dev libnetcdf-dev
+      - name: Build double and single precision
+        run: |
+          cmake -S source -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j4 --target lisflood generateDG2DEM generateDG2start
+          cmake -S source -B buildf -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake
+          cmake --build buildf -j4 --target lisflood generateDG2DEM generateDG2start
+      - name: Small cases on CPU
+        env:
+          GPU: none
+          WRAP: timeout 600
+        run: |
+          WORK=$PWD/work sh tests/run_suite.sh build/lisflood C1 fv1,dg2,acc fv1,T01,T02,T03,T030,T031
+          WORK=$PWD/work sh tests/run_suite.sh buildf/lisflood F1 fv1,dg2,acc fv1,T01,T02,T03,T030,T031
+          pip install numpy
+          python3 tests/compare_suite.py work/out C1 F1 --md cmp.md
+          cat cmp.md >> "$GITHUB_STEP_SUMMARY"
+  macos-build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install libomp netcdf
+      - name: Build with Metal
+        run: |
+          OMP=$(brew --prefix)/opt/libomp
+          cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake \
+            -DOpenMP_CXX_FLAGS="-Xclang -fopenmp -I$OMP/include" -DOpenMP_C_FLAGS="-Xclang -fopenmp -I$OMP/include" \
+            -DOpenMP_CXX_LIB_NAMES=omp -DOpenMP_C_LIB_NAMES=omp -DOpenMP_omp_LIBRARY=$OMP/lib/libomp.dylib \
+            -DCMAKE_PREFIX_PATH=$(brew --prefix)
+          cmake --build build -j4 --target lisflood
+          ./build/lisflood -version | head -3
