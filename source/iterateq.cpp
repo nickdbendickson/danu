@@ -159,7 +159,8 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 
 			BCs(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr);
             drain_nodata_water(Parptr, Solverptr, BCptr, Arrptr);
-			if (Statesptr->drychecking == ON) DryCheck(Parptr, Solverptr, Arrptr);
+			if (Statesptr->drychecking == ON && acc_gpu != NULL) acc_gpu->dry_check(Solverptr->Tstep, Parptr->dA, Solverptr->DepthThresh);
+			else if (Statesptr->drychecking == ON) DryCheck(Parptr, Solverptr, Arrptr);
 
 			// Infiltration, evaporation and rainfall routines after time step update (TJF)
 			if (Statesptr->calc_infiltration == ON) FPInfiltration(Parptr, Solverptr, Arrptr);
@@ -177,8 +178,9 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 			if (Statesptr->hazard == ON) UpdateV(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr);
 
 			BoundaryFlux(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr, ChannelSegmentsVecPtr);
-			if (Statesptr->acceleration == ON && acc_gpu != NULL) acc_gpu->update_qs(1/Parptr->dx);
-			else if (Statesptr->acceleration == ON) UpdateQs(Parptr, Arrptr); // Old value of Q updated with current timestep values
+			// Danu: with a back end, UpdateQs runs at the end of the step with the
+			// maxima (nothing in between reads or writes Qxold/Qyold)
+			if (Statesptr->acceleration == ON && acc_gpu == NULL) UpdateQs(Parptr, Arrptr); // Old value of Q updated with current timestep values
 			if (Statesptr->Roe == ON) UpdateQsRoe(Parptr, Solverptr, Arrptr); // If Roe==on UpdateQsRoe(JN/IV)
 		}
 
@@ -200,8 +202,9 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 			if (verbose == ON) printf("\n Time of initial inundation reset \n");
 		}
 		// Update maxH, maxHtm, totalHtm and initHtm at the mass interval if mint_hk is specifed in the .par file OR at every time step if not
-		if ((Solverptr->t >= Parptr->MassTotal || Statesptr->mint_hk == OFF) && acc_gpu != NULL)
-			acc_gpu->maxima(Solverptr->t, Solverptr->Tstep, Solverptr->DepthThresh);
+		if (acc_gpu != NULL)
+			acc_gpu->end_step(1/Parptr->dx, Solverptr->t >= Parptr->MassTotal || Statesptr->mint_hk == OFF,
+				Solverptr->t, Solverptr->Tstep, Solverptr->DepthThresh);
 		else if (Solverptr->t >= Parptr->MassTotal || Statesptr->mint_hk == OFF)
 		{
 #pragma omp parallel for private (i, ptr)

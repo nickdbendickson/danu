@@ -116,3 +116,24 @@ kernel void acc_maxima(
 	if ((int)p >= A.n) return;
 	danu_maxima_cell((int)p, A.t, A.Tstep, A.DepthThresh, A.nullval, H, initHtm, totalHtm, maxH, maxHtm);
 }
+
+// DryCheck candidates (see danu_dry_candidate): appended to a list in any
+// order; the host sorts the list and finishes those cells in raster order.
+kernel void acc_dry_candidates(
+	constant DanuMaximaArgs &A [[buffer(0)]],
+	const device DanuAccParams &P [[buffer(1)]],
+	const device float *H [[buffer(2)]],
+	const device float *Qx [[buffer(3)]],
+	const device float *Qy [[buffer(4)]],
+	device atomic_uint *count [[buffer(5)]],
+	device int *list [[buffer(6)]],
+	uint2 gid [[thread_position_in_grid]])
+{
+	int i = (int)gid.x, j = (int)gid.y;
+	if (i >= P.xsz || j >= P.ysz) return;
+	if (danu_dry_candidate(i, j, P.xsz, A.Tstep, P.dA, A.DepthThresh, H, Qx, Qy))
+	{
+		uint k = atomic_fetch_add_explicit(count, 1u, memory_order_relaxed);
+		list[k] = i + j*P.xsz;
+	}
+}

@@ -18,10 +18,15 @@ public:
 	virtual void faces(const DanuAccParams &P) = 0;
 	// the non-porous dense loop of UpdateH
 	virtual void update_h(const DanuAccParams &P) = 0;
-	// UpdateQs
-	virtual void update_qs(NUMERIC_TYPE dxinv) = 0;
-	// maxima and inundation times
-	virtual void maxima(NUMERIC_TYPE t, NUMERIC_TYPE Tstep, NUMERIC_TYPE DepthThresh) = 0;
+	// DryCheck: the candidates are found in parallel, then finished in raster
+	// order with the stock cell body (exact; see danu_dry_candidate)
+	virtual void dry_check(NUMERIC_TYPE Tstep, NUMERIC_TYPE dA, NUMERIC_TYPE DepthThresh) = 0;
+	// End of a time step, in one go: UpdateQs, then (if do_maxima) the
+	// maxima and inundation times, then the maximum depth for the next step's
+	// CalcT, which max_h() then returns without another pass. Nothing between
+	// here and the next max_h() changes H.
+	virtual void end_step(NUMERIC_TYPE dxinv, int do_maxima, NUMERIC_TYPE t,
+		NUMERIC_TYPE Tstep, NUMERIC_TYPE DepthThresh) = 0;
 	// called once after the run, before output that reads the arrays
 	virtual void finish() {}
 };

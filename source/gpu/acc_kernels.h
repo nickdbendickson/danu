@@ -285,3 +285,55 @@ DANU_FN NUMERIC_TYPE danu_row_max_h(int j, int xsz, DANU_CDEV NUMERIC_TYPE *H,
 	}
 	return ThreadMax;
 }
+
+// DryCheck, one cell (util.cpp): scale this cell's outflows so its depth
+// cannot go negative. DryCheck sweeps the grid in raster order, so a cell sees
+// its west and north neighbours' already-scaled faces.
+DANU_FN void danu_dry_check_cell(int i, int j, int xsz, NUMERIC_TYPE Tstep,
+	NUMERIC_TYPE dA, DANU_CDEV NUMERIC_TYPE *hptr, DANU_DEV NUMERIC_TYPE *Qx,
+	DANU_DEV NUMERIC_TYPE *Qy)
+{
+	NUMERIC_TYPE WDweight, dV;
+	DANU_DEV NUMERIC_TYPE *q1, *q2, *q3, *q4;
+	NUMERIC_TYPE cv;
+	q1 = Qx + j*(xsz + 1) + i;
+	q2 = Qx + j*(xsz + 1) + i + 1;
+	q3 = Qy + j*(xsz + 1) + i;
+	q4 = Qy + (j + 1)*(xsz + 1) + i;
+
+	dV = Tstep*(*q1 - *q2 + *q3 - *q4);
+	cv = *hptr*dA;
+
+	if (cv + dV < 0)
+	{
+		WDweight = -cv / dV; // C(0.5) for improved drying stability
+		if (*q1 < 0) *q1 *= WDweight;
+		if (*q2 > 0) *q2 *= WDweight;
+		if (*q3 < 0) *q3 *= WDweight;
+		if (*q4 > 0) *q4 *= WDweight;
+	}
+}
+
+// Danu: can DryCheck scale this cell, whatever its west and north neighbours
+// do first? Those neighbours can only shrink this cell's inflows across its
+// west and north faces (by a weight in [0, 1)), and nothing else this cell
+// reads changes before its turn. Rounding is monotonic, so testing with those
+// two inflows set to zero is exact: a cell that passes here is left alone by
+// the raster-order sweep, and the cells that fail are finished on the CPU in
+// raster order with danu_dry_check_cell, giving the sweep's exact result.
+DANU_FN int danu_dry_candidate(int i, int j, int xsz, NUMERIC_TYPE Tstep,
+	NUMERIC_TYPE dA, NUMERIC_TYPE DepthThresh, DANU_CDEV NUMERIC_TYPE *H,
+	DANU_CDEV NUMERIC_TYPE *Qx, DANU_CDEV NUMERIC_TYPE *Qy)
+{
+	NUMERIC_TYPE h = H[i + j*xsz];
+	if (!(h > DepthThresh)) return 0;
+	NUMERIC_TYPE q1 = Qx[j*(xsz + 1) + i];
+	NUMERIC_TYPE q2 = Qx[j*(xsz + 1) + i + 1];
+	NUMERIC_TYPE q3 = Qy[j*(xsz + 1) + i];
+	NUMERIC_TYPE q4 = Qy[(j + 1)*(xsz + 1) + i];
+	if (q1 > 0) q1 = 0;
+	if (q3 > 0) q3 = 0;
+	NUMERIC_TYPE dV = Tstep*(q1 - q2 + q3 - q4);
+	NUMERIC_TYPE cv = h*dA;
+	return (cv + dV < 0) ? 1 : 0;
+}
