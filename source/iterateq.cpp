@@ -10,6 +10,7 @@ ITERATEQ and UPDATEH
 
 #include "lisflood.h"
 #include "gpu/acc_kernels.h"
+#include "gpu/acc_backend.h"
 #include "rain/rain.h"
 #include "sgc.h"
 
@@ -97,6 +98,10 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 	time_t loop_start;
 	time(&loop_start);
 
+	// Danu: GPU (or reference) back end for the ACC dense loops, if any
+	DanuAccBackend *acc_gpu = danu_make_acc_backend(Statesptr, Parptr, Solverptr, Arrptr, verbose);
+	if (acc_gpu != NULL) printf("\nDanu: ACC dense loops on %s\n\n", acc_gpu->name());
+
 	// main iteration loop
 	while (Solverptr->t < Solverptr->Sim_Time)
 	{
@@ -145,7 +150,12 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 			// Time step is reset to initial time step at the start of each FloodplainQ calculation
 			if (Solverptr->t>C(0.0)) Solverptr->Tstep = Solverptr->InitTstep;
 
-			FloodplainQ(Statesptr, Parptr, Solverptr, Arrptr, SGCptr);
+			if (acc_gpu != NULL)
+			{
+				CalcTFromMaxH(Parptr, Solverptr, acc_gpu->max_h());
+				acc_gpu->faces(danu_acc_params(Statesptr, Parptr, Solverptr, Arrptr));
+			}
+			else FloodplainQ(Statesptr, Parptr, Solverptr, Arrptr, SGCptr);
 
 			BCs(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr);
             drain_nodata_water(Parptr, Solverptr, BCptr, Arrptr);
@@ -162,12 +172,13 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 			// if(Statesptr->Roe==ON) UpdateHRoe(Statesptr,Parptr,Solverptr,BCptr,ChannelSegments,Arrptr);
 			// else UpdateH(Statesptr,Parptr,Solverptr,BCptr,ChannelSegments,Arrptr);
 			// change to CalcFPQxRoe and CalcFPQyRoe... now return Q's for UpdateH (JCN)
-			UpdateH(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr);
+			UpdateH(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr, acc_gpu);
 
 			if (Statesptr->hazard == ON) UpdateV(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr);
 
 			BoundaryFlux(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr, ChannelSegmentsVecPtr);
-			if (Statesptr->acceleration == ON) UpdateQs(Parptr, Arrptr); // Old value of Q updated with current timestep values
+			if (Statesptr->acceleration == ON && acc_gpu != NULL) acc_gpu->update_qs(1/Parptr->dx);
+			else if (Statesptr->acceleration == ON) UpdateQs(Parptr, Arrptr); // Old value of Q updated with current timestep values
 			if (Statesptr->Roe == ON) UpdateQsRoe(Parptr, Solverptr, Arrptr); // If Roe==on UpdateQsRoe(JN/IV)
 		}
 
@@ -189,7 +200,9 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 			if (verbose == ON) printf("\n Time of initial inundation reset \n");
 		}
 		// Update maxH, maxHtm, totalHtm and initHtm at the mass interval if mint_hk is specifed in the .par file OR at every time step if not
-		if (Solverptr->t >= Parptr->MassTotal || Statesptr->mint_hk == OFF)
+		if ((Solverptr->t >= Parptr->MassTotal || Statesptr->mint_hk == OFF) && acc_gpu != NULL)
+			acc_gpu->maxima(Solverptr->t, Solverptr->Tstep, Solverptr->DepthThresh);
+		else if (Solverptr->t >= Parptr->MassTotal || Statesptr->mint_hk == OFF)
 		{
 #pragma omp parallel for private (i, ptr)
 			for (j = 0; j<Parptr->ysz; j++) for (i = 0; i<Parptr->xsz; i++)
@@ -440,6 +453,11 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 
 	}
 	//END main ITERATIONS
+	if (acc_gpu != NULL)
+	{
+		acc_gpu->finish();
+		delete acc_gpu;
+	}
 
 	time_t loop_end;
 	time(&loop_end);
@@ -481,7 +499,7 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 
 //----------------------------------------------------------------------------
 // SUM Qs INTO A CELL AND UPDATE DEPTH ACCORDINGLY
-void UpdateH(States *Statesptr, Pars *Parptr, Solver *Solverptr, BoundCs *BCptr, ChannelSegmentType *ChannelSegments, Arrays *Arrptr)
+void UpdateH(States *Statesptr, Pars *Parptr, Solver *Solverptr, BoundCs *BCptr, ChannelSegmentType *ChannelSegments, Arrays *Arrptr, DanuAccBackend *acc_gpu)
 {
 	int i, j;
 	NUMERIC_TYPE *qxptr0, *qyptr0, *qyptr1, *hptr;
@@ -517,6 +535,9 @@ void UpdateH(States *Statesptr, Pars *Parptr, Solver *Solverptr, BoundCs *BCptr,
 	// Danu: parameters for the shared cell body (2026-12-08)
 	DanuAccParams AccP = danu_acc_params(Statesptr, Parptr, Solverptr, Arrptr);
 	// Calculate dV (-ve => outflow) and update NewH
+	if (acc_gpu != NULL) acc_gpu->update_h(AccP); // porosity is never on here
+	else
+	{
 #pragma omp parallel for private( i,qxptr0,qyptr0,qyptr1,hptr,mptr,dV,dAPorTemp)
 	for (j = 0; j<Parptr->ysz; j++)
 	{
@@ -557,6 +578,7 @@ void UpdateH(States *Statesptr, Pars *Parptr, Solver *Solverptr, BoundCs *BCptr,
 			hptr++;
 			mptr++;
 		}
+	}
 	}
 
 	// Point source HVAR and HFIX
