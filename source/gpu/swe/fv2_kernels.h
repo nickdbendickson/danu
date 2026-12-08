@@ -12,15 +12,6 @@
 #pragma once
 #include "swe_common.h"
 
-#define DSW_H 0
-#define DSW_H1X 1
-#define DSW_H1Y 2
-#define DSW_HU 3
-#define DSW_HU1X 4
-#define DSW_HU1Y 5
-#define DSW_HV 6
-#define DSW_HV1X 7
-#define DSW_HV1Y 8
 
 // FlowCoeffs::neg_x / pos_x / neg_y / pos_y / get_0 of cell p
 DSW_FN DswFV dsw_fv2_get0(DSW_CDEV NUMERIC_TYPE *U, int p, int n)
@@ -371,21 +362,5 @@ DSW_FN void dsw_fv2_cell_y(int i, int j, int kind, DSW_IN(DswParams) P,
 		NUMERIC_TYPE L = (k == DSW_H) ? LH : (k == DSW_HU) ? LHU : (k == DSW_HV) ? LHV : C(0.0);
 		NUMERIC_TYPE b = (kind == 3) ? B[k*n + p] : C(0.0);
 		Uout[k*n + p] = dsw_fv2_rk(kind, A[k*n + p], b, L, P.dt);
-	}
-}
-
-// zero_discharge, interior cell
-DSW_FN void dsw_fv2_zero_discharge(int i, int j, DSW_IN(DswParams) P, DSW_DEV NUMERIC_TYPE *U)
-{
-	int n = P.n;
-	int p = j*P.pitch + i;
-	if (U[DSW_H*n + p] < P.DepthThresh)
-	{
-		U[DSW_HU*n + p] = C(0.0);
-		U[DSW_HU1X*n + p] = C(0.0);
-		U[DSW_HU1Y*n + p] = C(0.0);
-		U[DSW_HV*n + p] = C(0.0);
-		U[DSW_HV1X*n + p] = C(0.0);
-		U[DSW_HV1Y*n + p] = C(0.0);
 	}
 }

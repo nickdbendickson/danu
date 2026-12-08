@@ -1,6 +1,6 @@
 // Danu (GPL-3.0), 2026-12-08: the device a shallow-water solver (FV2 now,
 // DG2 next) runs its kernels on. One kernel entry point and one fixed list of
-// buffers (gpu/swe/fv2_dispatch.h); a back end only has to allocate buffers
+// buffers (gpu/swe/fv2_dispatch.h, dg2_dispatch.h); a back end only has to allocate buffers
 // the host can also reach, launch the entry point over a grid, and wait.
 //   CPU     plain arrays and OpenMP loops (gpu/swe/swe_device_cpu.cpp)
 //   OpenCL  CL_MEM_USE_HOST_PTR buffers, mapped for the host (opencl/swe)
@@ -20,6 +20,7 @@ enum Buf
 	B_U1, B_UX, B_UINT, B_OUTDUMMY, B_F, B_MIN, B_MOUT,
 	B_CIN, B_COUT, B_PSIDX, B_PST, B_PSV, B_PSCIN, B_PSCOUT,
 	B_DINST, B_DCUM, B_MAXH, B_SEG,
+	B_DEM1X, B_DEM1Y, B_SLOPES, B_HMAX,   // DG2 only
 	B_COUNT
 };
 
@@ -32,8 +33,8 @@ public:
 	// through ptr(id) between host_begin() and host_end()
 	virtual bool alloc(int id, size_t bytes) = 0;
 	virtual void *ptr(int id) = 0;
-	// queue the kernel P.kid over gx * gy threads; u, a, b and out name the
-	// buffers bound to the U, A, B and OUT arguments
+	// queue the kernel P.kid of scheme P.scheme over gx * gy threads; u, a,
+	// b and out name the buffers bound to the U, A, B and OUT arguments
 	virtual void run(const DswParams &P, int gx, int gy, int u, int a, int b, int out) = 0;
 	// wait for the queue and give every buffer to the host / back to the device
 	virtual void host_begin() = 0;

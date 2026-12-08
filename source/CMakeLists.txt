@@ -1,5 +1,5 @@
 # Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: OpenCL back ends
-# (ACC, FV2) and the FV2 devices of gpu/swe.
+# (ACC, FV2, DG2) and the FV2 / DG2 devices of gpu/swe.
 cmake_minimum_required(VERSION 3.13 FATAL_ERROR)
 include(CheckLanguage)
 
@@ -188,10 +188,10 @@ endif()
 
  include_directories(${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
 
-# Danu: FV2 on the shared-kernel devices (CPU, OpenCL, Metal; gpu/swe),
+# Danu: FV2 and DG2 on the shared-kernel devices (CPU, OpenCL, Metal; gpu/swe),
 # 2026-12-08. Without CUDA, LF's host-side CUDA output code (io, stats,
 # sample, ghostraster) is built for it.
-target_sources(lisflood PRIVATE gpu/swe/fv2_simulate.cpp gpu/swe/swe_device_cpu.cpp)
+target_sources(lisflood PRIVATE gpu/swe/swe_simulate.cpp gpu/swe/swe_device_cpu.cpp)
 if (NOT CMAKE_CUDA_COMPILER)
 	target_sources(lisflood PRIVATE cuda/ghostraster.cpp cuda/io.cpp cuda/sample.cpp cuda/stats.cpp)
 endif()
@@ -271,13 +271,16 @@ if (DANU_OPENCL)
 				${CMAKE_CURRENT_SOURCE_DIR}/opencl/embed_source.cmake
 			COMMENT "Embedding the OpenCL ACC kernels")
 		target_sources(lisflood PRIVATE opencl/acc/opencl_acc_backend.cpp ${DANU_CL_SRC_H})
-		# FV2 (gpu/swe): the shared bodies and the entry point, embedded the same way
+		# FV2 and DG2 (gpu/swe): the shared bodies and the entry points, embedded the same way
 		set(DANU_CL_SWE_H ${CMAKE_BINARY_DIR}/opencl_swe_source.h)
 		set(DANU_SWE_DEPS
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/danu_powf.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_common.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_kernels.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_dispatch.h
+			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_shared.h
+			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/dg2_kernels.h
+			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/dg2_dispatch.h
 			${CMAKE_CURRENT_SOURCE_DIR}/opencl/swe/opencl_swe_kernels.cl)
 		add_custom_command(
 			OUTPUT ${DANU_CL_SWE_H}
@@ -286,7 +289,10 @@ if (DANU_OPENCL)
 				-DPOWF=${CMAKE_CURRENT_SOURCE_DIR}/gpu/danu_powf.h
 				-DCOMMON=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_common.h
 				-DBODIES=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_kernels.h
+				-DBODIES2=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/dg2_kernels.h
+				-DSHARED=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_shared.h
 				-DDISPATCH=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_dispatch.h
+				-DDISPATCH2=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/dg2_dispatch.h
 				-DKERNELS=${CMAKE_CURRENT_SOURCE_DIR}/opencl/swe/opencl_swe_kernels.cl
 				-P ${CMAKE_CURRENT_SOURCE_DIR}/opencl/embed_swe_source.cmake
 			DEPENDS ${DANU_SWE_DEPS} ${CMAKE_CURRENT_SOURCE_DIR}/opencl/embed_swe_source.cmake
@@ -295,7 +301,7 @@ if (DANU_OPENCL)
 		target_include_directories(lisflood PRIVATE ${CMAKE_BINARY_DIR})
 		target_link_libraries(lisflood PRIVATE OpenCL::OpenCL)
 		target_compile_definitions(lisflood PRIVATE OPENCL_ENABLED)
-		message(STATUS "Danu: building the OpenCL back ends for ACC and FV2")
+		message(STATUS "Danu: building the OpenCL back ends for ACC, FV2 and DG2")
 	else()
 		message(STATUS "Danu: OpenCL not found; building without the OpenCL back end")
 	endif()
