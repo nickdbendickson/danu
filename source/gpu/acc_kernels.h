@@ -244,3 +244,44 @@ DANU_FN void danu_update_h_cell(int i, int j, DANU_CDEV DanuAccParams &P,
 		if (H[p]<C(0.0)) H[p] = C(0.0);
 	}
 }
+
+// UpdateQs, one face of either kind: the new flow in m2/s.
+DANU_FN void danu_update_q_face(int p, NUMERIC_TYPE dxinv,
+	DANU_CDEV NUMERIC_TYPE *Q, DANU_DEV NUMERIC_TYPE *Qold)
+{
+	Qold[p]=Q[p]*dxinv;
+}
+
+// The per-cell part of the maxima / inundation-time update in IterateQ.
+// t and Tstep are the solver's values after the time step was added.
+DANU_FN void danu_maxima_cell(int p, NUMERIC_TYPE t, NUMERIC_TYPE Tstep,
+	NUMERIC_TYPE DepthThresh, NUMERIC_TYPE nullval,
+	DANU_CDEV NUMERIC_TYPE *H, DANU_DEV NUMERIC_TYPE *initHtm,
+	DANU_DEV NUMERIC_TYPE *totalHtm, DANU_DEV NUMERIC_TYPE *maxH,
+	DANU_DEV NUMERIC_TYPE *maxHtm)
+{
+	if (H[p] > DepthThresh)
+	{
+		if (initHtm[p] == nullval)
+			initHtm[p] = t / C(3600.0);
+		totalHtm[p] += Tstep / C(3600.0);
+		if (H[p] > maxH[p])
+		{
+			maxH[p] = H[p];
+			maxHtm[p] = t / C(3600.0);
+		}
+	}
+}
+
+// CalcMaxH, one row: the largest depth over floodplain cells (MaskTestAcc).
+DANU_FN NUMERIC_TYPE danu_row_max_h(int j, int xsz, DANU_CDEV NUMERIC_TYPE *H,
+	DANU_CDEV int *ChanMask)
+{
+	NUMERIC_TYPE ThreadMax=C(0.0);
+	for(int i=0;i<xsz;i++)
+	{
+		int p0=i+j*xsz;
+		if(ChanMask[p0]==-1) ThreadMax=getmax(H[p0],ThreadMax);
+	}
+	return ThreadMax;
+}

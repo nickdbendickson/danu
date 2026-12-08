@@ -28,6 +28,7 @@ target_sources(lisflood-base INTERFACE
 	ch_flow.cpp
 	chkpnt.cpp
 	fp_acc.cpp
+	gpu/acc_backend.cpp
 	fp_flow.cpp
 	fp_trent.cpp
 	infevap.cpp

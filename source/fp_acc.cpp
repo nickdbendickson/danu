@@ -89,15 +89,18 @@ return(Hmax);
 // Calculate timestep for acceleration version based on 2D shallow water CFL condition
 void CalcT(Pars *Parptr, Solver *Solverptr, Arrays *Arrptr)
 {
+	// Calculate maximum water depth every timestep
+	CalcTFromMaxH(Parptr, Solverptr, CalcMaxH(Parptr, Arrptr));
+}
+// Danu: the rest of CalcT, given the maximum depth (so a GPU back end can
+// supply it), 2026-12-08.
+void CalcTFromMaxH(Pars *Parptr, Solver *Solverptr, NUMERIC_TYPE MH)
+{
 	NUMERIC_TYPE cfl=C(0.7), g;
-	NUMERIC_TYPE MH=C(0.0);
 	NUMERIC_TYPE locT;
 
 	g=Solverptr->g;
 	cfl=Solverptr->cfl;
-	
-	// Calculate maximum water depth every timestep
-	MH=CalcMaxH(Parptr, Arrptr);
 	
 	// Apply local 2D CFL condition and use global minimum timestep to ensure global stability
 	if(MH >	Solverptr->DepthThresh) //Don't apply where h=0 as h appears in equation denominator

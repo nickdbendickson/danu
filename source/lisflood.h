@@ -896,7 +896,8 @@ FILE* fopen_or_die(const char * filename, const char* mode, const char* message 
 
 // LISFLOOD Solution prototypes - iterateq.cpp
 void IterateQ(Fnames *, Files *, States *, Pars *, Solver*, BoundCs *, Stage *, ChannelSegmentType *, Arrays *, SGCprams *, vector<int> *, int *, vector<ChannelSegmentType> *, const int verbose);
-void UpdateH(States *, Pars *, Solver *, BoundCs *, ChannelSegmentType *, Arrays *);
+class DanuAccBackend;
+void UpdateH(States *, Pars *, Solver *, BoundCs *, ChannelSegmentType *, Arrays *, DanuAccBackend *acc_gpu = NULL);
 
 // Floodplain prototypes - fp_flow.cpp
 void FloodplainQ(States *, Pars *, Solver *, Arrays *, SGCprams *);
@@ -930,6 +931,7 @@ NUMERIC_TYPE CalcEnergySlope(NUMERIC_TYPE n, NUMERIC_TYPE w, NUMERIC_TYPE h, NUM
 // Acceleration floodplain solver
 struct DanuAccParams;
 DanuAccParams danu_acc_params(States *, Pars *, Solver *, Arrays *);
+void CalcTFromMaxH(Pars *, Solver *, NUMERIC_TYPE);
 NUMERIC_TYPE CalcFPQxAcc(int i, int j, States *, Pars *, Solver *, Arrays *);
 NUMERIC_TYPE CalcFPQyAcc(int i, int j, States *, Pars *, Solver *, Arrays *);
 NUMERIC_TYPE CalcMaxH(Pars *, Arrays *);
