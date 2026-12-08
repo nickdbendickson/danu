@@ -1,3 +1,5 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: MinGW uses
+// _mm_malloc/_mm_free; memory_free frees instead of leaking.
 #include "utility.h"
 
 static long total_allocated = 0;
@@ -53,7 +55,7 @@ void memory_free_legacy(NUMERIC_TYPE** memory)
 
 void* memory_allocate(size_t size)
 {
-#if defined(_MSC_VER) || defined (__INTEL_COMPILER)
+#if defined(_MSC_VER) || defined (__INTEL_COMPILER) || defined(__MINGW32__)
 	void* memory = _mm_malloc(size, 64);
 #else
 	void* memory = NULL;
@@ -80,10 +82,10 @@ void memory_free(NUMERIC_TYPE** memory)
 
 void memory_free(void** memory)
 {
-#if defined(_MSC_VER) || defined (__INTEL_COMPILER)
+#if defined(_MSC_VER) || defined (__INTEL_COMPILER) || defined(__MINGW32__)
 	_mm_free(*memory);
 #else
-	posix_memalign((void**)&memory, sizeof(float) * 100* 128, 64);
+	free(*memory); // Danu: 8.3 called posix_memalign here, which leaked
 #endif
 	*memory = NULL;
 }
