@@ -14,13 +14,15 @@ public:
 	virtual const char *name() const = 0;
 	// largest depth over floodplain cells (CalcMaxH)
 	virtual NUMERIC_TYPE max_h() = 0;
-	// Qx and Qy for every face (the ACC branch of FloodplainQ)
+	// Qx and Qy for every face (the ACC branch of FloodplainQ), and in the
+	// same pass the DryCheck candidates (see danu_dry_candidate)
 	virtual void faces(const DanuAccParams &P) = 0;
-	// the non-porous dense loop of UpdateH
-	virtual void update_h(const DanuAccParams &P) = 0;
-	// DryCheck: the candidates are found in parallel, then finished in raster
-	// order with the stock cell body (exact; see danu_dry_candidate)
+	// DryCheck, after BCs(): the candidates found by faces() finished in
+	// raster order with the stock cell body (exact)
 	virtual void dry_check(NUMERIC_TYPE Tstep, NUMERIC_TYPE dA, NUMERIC_TYPE DepthThresh) = 0;
+	// the non-porous dense loop of UpdateH; with defer, it runs at the start
+	// of end_step instead (allowed when nothing in between touches H)
+	virtual void update_h(const DanuAccParams &P, int defer) = 0;
 	// End of a time step, in one go: UpdateQs, then (if do_maxima) the
 	// maxima and inundation times, then the maximum depth for the next step's
 	// CalcT, which max_h() then returns without another pass. Nothing between

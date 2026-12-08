@@ -321,12 +321,15 @@ DANU_FN void danu_dry_check_cell(int i, int j, int xsz, NUMERIC_TYPE Tstep,
 // two inflows set to zero is exact: a cell that passes here is left alone by
 // the raster-order sweep, and the cells that fail are finished on the CPU in
 // raster order with danu_dry_check_cell, giving the sweep's exact result.
-DANU_FN int danu_dry_candidate(int i, int j, int xsz, NUMERIC_TYPE Tstep,
+DANU_FN int danu_dry_candidate(int i, int j, int xsz, int ysz, NUMERIC_TYPE Tstep,
 	NUMERIC_TYPE dA, NUMERIC_TYPE DepthThresh, DANU_CDEV NUMERIC_TYPE *H,
 	DANU_CDEV NUMERIC_TYPE *Qx, DANU_CDEV NUMERIC_TYPE *Qy)
 {
 	NUMERIC_TYPE h = H[i + j*xsz];
 	if (!(h > DepthThresh)) return 0;
+	// Danu: the back ends run this test straight after the face flows, before
+	// BCs() sets the domain-edge faces, so edge cells are always candidates.
+	if (i == 0 || j == 0 || i == xsz - 1 || j == ysz - 1) return 1;
 	NUMERIC_TYPE q1 = Qx[j*(xsz + 1) + i];
 	NUMERIC_TYPE q2 = Qx[j*(xsz + 1) + i + 1];
 	NUMERIC_TYPE q3 = Qy[j*(xsz + 1) + i];

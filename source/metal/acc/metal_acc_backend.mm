@@ -30,6 +30,7 @@ class MetalAccBackend : public DanuAccBackend
 	id<MTLComputePipelineState> psMax, psFx, psFy, psH, psQs, psMaxima, psDry;
 	id<MTLBuffer> bParams, bParamsQ, bSeg, bDummy, bCount, bList;
 	bool max_ready;          // bSeg holds the max depth of the current H
+	bool pending;            // a deferred depth update waits for end_step
 	std::vector<int> cand;
 	std::vector<float> segHost;
 	uint32_t nseg;
@@ -119,7 +120,7 @@ class MetalAccBackend : public DanuAccBackend
 	}
 
 public:
-	MetalAccBackend(Pars *p, Arrays *a, int verbose) : Par(p), Arr(a), ok(true), max_ready(false)
+	MetalAccBackend(Pars *p, Arrays *a, int verbose) : Par(p), Arr(a), ok(true), max_ready(false), pending(false)
 	{
 		device = MTLCreateSystemDefaultDevice();
 		if (!device || !device.hasUnifiedMemory) { ok = false; return; }
@@ -191,57 +192,63 @@ public:
 	void faces(const DanuAccParams &P)
 	{
 		set_params(P);
-		run(psFx, MTLSizeMake(Par->xsz - 1, Par->ysz, 1), ^(id<MTLComputeCommandEncoder> e) {
-			[e setBuffer:bParams offset:0 atIndex:0];
-			[e setBuffer:bDEM offset:0 atIndex:1];
-			[e setBuffer:bH offset:0 atIndex:2];
-			[e setBuffer:bQxold offset:0 atIndex:3];
-			[e setBuffer:bQyold offset:0 atIndex:4];
-			[e setBuffer:bN offset:0 atIndex:5];
-			[e setBuffer:bMask offset:0 atIndex:6];
-			[e setBuffer:bQx offset:0 atIndex:7];
-			[e setBuffer:bVx offset:0 atIndex:8];
-			[e setBuffer:bMaxVx offset:0 atIndex:9];
-		});
-		run(psFy, MTLSizeMake(Par->xsz, Par->ysz - 1, 1), ^(id<MTLComputeCommandEncoder> e) {
-			[e setBuffer:bParams offset:0 atIndex:0];
-			[e setBuffer:bDEM offset:0 atIndex:1];
-			[e setBuffer:bH offset:0 atIndex:2];
-			[e setBuffer:bQxold offset:0 atIndex:3];
-			[e setBuffer:bQyold offset:0 atIndex:4];
-			[e setBuffer:bN offset:0 atIndex:5];
-			[e setBuffer:bMask offset:0 atIndex:6];
-			[e setBuffer:bQy offset:0 atIndex:7];
-			[e setBuffer:bVy offset:0 atIndex:8];
-			[e setBuffer:bMaxVy offset:0 atIndex:9];
-		});
+		*(uint32_t *)[bCount contents] = 0;
+		id<MTLCommandBuffer> cb = [queue commandBuffer];
+		id<MTLComputeCommandEncoder> e = [cb computeCommandEncoder];
+		[e setBuffer:bParams offset:0 atIndex:0];
+		[e setBuffer:bDEM offset:0 atIndex:1];
+		[e setBuffer:bH offset:0 atIndex:2];
+		[e setBuffer:bQxold offset:0 atIndex:3];
+		[e setBuffer:bQyold offset:0 atIndex:4];
+		[e setBuffer:bN offset:0 atIndex:5];
+		[e setBuffer:bMask offset:0 atIndex:6];
+		[e setBuffer:bQx offset:0 atIndex:7];
+		[e setBuffer:bVx offset:0 atIndex:8];
+		[e setBuffer:bMaxVx offset:0 atIndex:9];
+		encode(e, psFx, MTLSizeMake(Par->xsz - 1, Par->ysz, 1));
+		[e setBuffer:bQy offset:0 atIndex:7];
+		[e setBuffer:bVy offset:0 atIndex:8];
+		[e setBuffer:bMaxVy offset:0 atIndex:9];
+		encode(e, psFy, MTLSizeMake(Par->xsz, Par->ysz - 1, 1));
+		[e endEncoding];
+		// candidates read every face, so they start after both face passes
+		e = [cb computeCommandEncoder];
+		[e setBuffer:bParams offset:0 atIndex:1];
+		[e setBuffer:bH offset:0 atIndex:2];
+		[e setBuffer:bQx offset:0 atIndex:3];
+		[e setBuffer:bQy offset:0 atIndex:4];
+		[e setBuffer:bCount offset:0 atIndex:5];
+		[e setBuffer:bList offset:0 atIndex:6];
+		encode(e, psDry, MTLSizeMake(Par->xsz, Par->ysz, 1));
+		[e endEncoding];
+		[cb commit];
+		[cb waitUntilCompleted];
 	}
 
-	void update_h(const DanuAccParams &P)
+	void update_h(const DanuAccParams &P, int defer)
 	{
 		set_params(P);
-		run(psH, MTLSizeMake(Par->xsz, Par->ysz, 1), ^(id<MTLComputeCommandEncoder> e) {
-			[e setBuffer:bParams offset:0 atIndex:0];
-			[e setBuffer:bQx offset:0 atIndex:1];
-			[e setBuffer:bQy offset:0 atIndex:2];
-			[e setBuffer:bMask offset:0 atIndex:3];
-			[e setBuffer:bH offset:0 atIndex:4];
-		});
+		if (defer) { pending = true; return; }
+		id<MTLCommandBuffer> cb = [queue commandBuffer];
+		id<MTLComputeCommandEncoder> e = [cb computeCommandEncoder];
+		encode_update_h(e);
+		[e endEncoding];
+		[cb commit];
+		[cb waitUntilCompleted];
+	}
+
+	void encode_update_h(id<MTLComputeCommandEncoder> e)
+	{
+		[e setBuffer:bParams offset:0 atIndex:0];
+		[e setBuffer:bQx offset:0 atIndex:1];
+		[e setBuffer:bQy offset:0 atIndex:2];
+		[e setBuffer:bMask offset:0 atIndex:3];
+		[e setBuffer:bH offset:0 atIndex:4];
+		encode(e, psH, MTLSizeMake(Par->xsz, Par->ysz, 1));
 	}
 
 	void dry_check(NUMERIC_TYPE Tstep, NUMERIC_TYPE dA, NUMERIC_TYPE DepthThresh)
 	{
-		*(uint32_t *)[bCount contents] = 0;
-		MaximaArgs a = {Tstep, Tstep, DepthThresh, NULLVAL, Par->xsz * Par->ysz};
-		run(psDry, MTLSizeMake(Par->xsz, Par->ysz, 1), ^(id<MTLComputeCommandEncoder> e) {
-			[e setBytes:&a length:sizeof a atIndex:0];
-			[e setBuffer:bParamsQ offset:0 atIndex:1];
-			[e setBuffer:bH offset:0 atIndex:2];
-			[e setBuffer:bQx offset:0 atIndex:3];
-			[e setBuffer:bQy offset:0 atIndex:4];
-			[e setBuffer:bCount offset:0 atIndex:5];
-			[e setBuffer:bList offset:0 atIndex:6];
-		});
 		uint32_t n = *(uint32_t *)[bCount contents];
 		if (n == 0) return;
 		const int *list = (const int *)[bList contents];
@@ -251,7 +258,8 @@ public:
 		for (size_t k = 0; k < cand.size(); k++)
 		{
 			int p = cand[k];
-			danu_dry_check_cell(p % xsz, p / xsz, xsz, Tstep, dA, Arr->H + p, Arr->Qx, Arr->Qy);
+			if (Arr->H[p] > DepthThresh)
+				danu_dry_check_cell(p % xsz, p / xsz, xsz, Tstep, dA, Arr->H + p, Arr->Qx, Arr->Qy);
 		}
 	}
 
@@ -261,7 +269,16 @@ public:
 		MaximaArgs a = {t, Tstep, DepthThresh, NULLVAL, Par->xsz * Par->ysz};
 		uint32_t seglen = kSegLen;
 		id<MTLCommandBuffer> cb = [queue commandBuffer];
-		id<MTLComputeCommandEncoder> e = [cb computeCommandEncoder];
+		id<MTLComputeCommandEncoder> e;
+		if (pending)
+		{
+			// the deferred depth update goes first; bParams still holds its P
+			e = [cb computeCommandEncoder];
+			encode_update_h(e);
+			[e endEncoding];
+			pending = false;
+		}
+		e = [cb computeCommandEncoder];
 		[e setBuffer:bParamsQ offset:0 atIndex:0];
 		[e setBuffer:bQx offset:0 atIndex:1];
 		[e setBuffer:bQy offset:0 atIndex:2];
