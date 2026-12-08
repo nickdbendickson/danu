@@ -1,3 +1,4 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: danu_acc_params declaration.
 #pragma once
 /*
 #####################################################################################
@@ -927,6 +928,8 @@ NUMERIC_TYPE CalcEnergySlope(NUMERIC_TYPE n, NUMERIC_TYPE w, NUMERIC_TYPE h, NUM
 //void precond(NUMERIC_TYPE **a, int n);
 
 // Acceleration floodplain solver
+struct DanuAccParams;
+DanuAccParams danu_acc_params(States *, Pars *, Solver *, Arrays *);
 NUMERIC_TYPE CalcFPQxAcc(int i, int j, States *, Pars *, Solver *, Arrays *);
 NUMERIC_TYPE CalcFPQyAcc(int i, int j, States *, Pars *, Solver *, Arrays *);
 NUMERIC_TYPE CalcMaxH(Pars *, Arrays *);
