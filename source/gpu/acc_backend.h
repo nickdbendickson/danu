@@ -38,9 +38,13 @@ const char *danu_acc_backend_unsupported(States *, Pars *, Arrays *);
 
 // The back end chosen for this run, or NULL for the stock CPU loops.
 // DANU_ACC_BACKEND=cpuloop selects the CPU reference back end (tests); the
-// metal keyword selects Metal where it was compiled in and is available.
+// GPU (the cuda keyword) uses Metal where it was compiled in and available,
+// else OpenCL; DANU_ACC_BACKEND=opencl asks for OpenCL first.
 DanuAccBackend *danu_make_acc_backend(States *, Pars *, Solver *, Arrays *, int verbose);
 
 #ifdef METAL_ENABLED
 DanuAccBackend *danu_make_metal_acc_backend(States *, Pars *, Solver *, Arrays *, int verbose);
+#endif
+#ifdef OPENCL_ENABLED
+DanuAccBackend *danu_make_opencl_acc_backend(States *, Pars *, Solver *, Arrays *, int verbose);
 #endif
