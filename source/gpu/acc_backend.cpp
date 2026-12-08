@@ -6,6 +6,8 @@
 #include "acc_backend.h"
 #include <cstdlib>
 #include <cstring>
+#include <vector>
+#include <algorithm>
 
 namespace {
 
@@ -13,6 +15,7 @@ class CpuLoopBackend : public DanuAccBackend
 {
 	Pars *Par;
 	Arrays *Arr;
+	std::vector<int> cand;
 public:
 	CpuLoopBackend(Pars *p, Arrays *a) : Par(p), Arr(a) {}
 	const char *name() const { return "CPU loops (reference)"; }
@@ -60,7 +63,22 @@ public:
 				danu_update_h_cell(i, j, P, Arr->Qx, Arr->Qy, Arr->ChanMask, Arr->H);
 	}
 
-	void update_qs(NUMERIC_TYPE dxinv)
+	void dry_check(NUMERIC_TYPE Tstep, NUMERIC_TYPE dA, NUMERIC_TYPE DepthThresh)
+	{
+		const int xsz = Par->xsz, n = Par->xsz*Par->ysz;
+		cand.clear();
+		for (int p = 0; p < n; p++)
+			if (danu_dry_candidate(p % xsz, p / xsz, xsz, Tstep, dA, DepthThresh, Arr->H, Arr->Qx, Arr->Qy))
+				cand.push_back(p);
+		std::sort(cand.begin(), cand.end());
+		for (size_t k = 0; k < cand.size(); k++)
+		{
+			int p = cand[k];
+			danu_dry_check_cell(p % xsz, p / xsz, xsz, Tstep, dA, Arr->H + p, Arr->Qx, Arr->Qy);
+		}
+	}
+
+	void end_step(NUMERIC_TYPE dxinv, int do_maxima, NUMERIC_TYPE t, NUMERIC_TYPE Tstep, NUMERIC_TYPE DepthThresh)
 	{
 		const int xsz = Par->xsz, ysz = Par->ysz;
 #pragma omp parallel for
@@ -71,15 +89,14 @@ public:
 		for (int j = 0; j < ysz + 1; j++)
 			for (int i = 0; i < xsz; i++)
 				danu_update_q_face(i + j*(xsz + 1), dxinv, Arr->Qy, Arr->Qyold);
-	}
-
-	void maxima(NUMERIC_TYPE t, NUMERIC_TYPE Tstep, NUMERIC_TYPE DepthThresh)
-	{
-		const int n = Par->xsz*Par->ysz;
+		if (do_maxima)
+		{
+			const int n = xsz*ysz;
 #pragma omp parallel for
-		for (int p = 0; p < n; p++)
-			danu_maxima_cell(p, t, Tstep, DepthThresh, NULLVAL, Arr->H,
-				Arr->initHtm, Arr->totalHtm, Arr->maxH, Arr->maxHtm);
+			for (int p = 0; p < n; p++)
+				danu_maxima_cell(p, t, Tstep, DepthThresh, NULLVAL, Arr->H,
+					Arr->initHtm, Arr->totalHtm, Arr->maxH, Arr->maxHtm);
+		}
 	}
 };
 

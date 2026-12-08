@@ -1,3 +1,4 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: DryCheck cell body in gpu/acc_kernels.h.
 /*
 *****************************************************************************
 UTILITY
@@ -8,6 +9,7 @@ UTILITY
 */
 
 #include "lisflood.h"
+#include "gpu/acc_kernels.h"
 #include <sys/stat.h>
 
 //-----------------------------------------------------------------------------------
@@ -17,40 +19,15 @@ UTILITY
 void DryCheck(Pars *Parptr, Solver *Solverptr, Arrays *Arrptr)
 {
 	int i, j;
-	NUMERIC_TYPE WDweight, dV;
-	NUMERIC_TYPE *hptr, *q1, *q2, *q3, *q4, cv;
+	NUMERIC_TYPE *hptr;
 
 	// Check for drying elements
-	//#pragma omp parallel for private( i,hptr,q1,q2,q3,q4,cv,WDweight,dV)
+	// Danu: cell body moved unchanged to gpu/acc_kernels.h (2026-12-08)
 	for (j = 0; j < Parptr->ysz; j++)
 	{
 		hptr = Arrptr->H + j*Parptr->xsz;
 		for (i = 0; i<Parptr->xsz; i++, hptr++) if (*hptr>Solverptr->DepthThresh)
-		{
-
-			//if (j == 0 && i == 80) {
-
-			//	bool test;
-			//	test = 1;
-			//}
-
-			q1 = Arrptr->Qx + j*(Parptr->xsz + 1) + i;
-			q2 = Arrptr->Qx + j*(Parptr->xsz + 1) + i + 1;
-			q3 = Arrptr->Qy + j*(Parptr->xsz + 1) + i;
-			q4 = Arrptr->Qy + (j + 1)*(Parptr->xsz + 1) + i;
-
-			dV = Solverptr->Tstep*(*q1 - *q2 + *q3 - *q4);
-			cv = *hptr*Parptr->dA;
-
-			if (cv + dV < 0)
-			{
-				WDweight = -cv / dV; // C(0.5) for improved drying stability
-				if (*q1 < 0) *q1 *= WDweight;
-				if (*q2 > 0) *q2 *= WDweight;
-				if (*q3 < 0) *q3 *= WDweight;
-				if (*q4 > 0) *q4 *= WDweight;
-			}
-		}
+			danu_dry_check_cell(i, j, Parptr->xsz, Solverptr->Tstep, Parptr->dA, hptr, Arrptr->Qx, Arrptr->Qy);
 	}
 
 	return;

@@ -13,6 +13,7 @@
 #include "../../gpu/acc_backend.h"
 #include <vector>
 #include <cstring>
+#include <algorithm>
 
 namespace {
 
@@ -26,8 +27,10 @@ class MetalAccBackend : public DanuAccBackend
 	Arrays *Arr;
 	id<MTLDevice> device;
 	id<MTLCommandQueue> queue;
-	id<MTLComputePipelineState> psMax, psFx, psFy, psH, psQs, psMaxima;
-	id<MTLBuffer> bParams, bSeg, bDummy;
+	id<MTLComputePipelineState> psMax, psFx, psFy, psH, psQs, psMaxima, psDry;
+	id<MTLBuffer> bParams, bParamsQ, bSeg, bDummy, bCount, bList;
+	bool max_ready;          // bSeg holds the max depth of the current H
+	std::vector<int> cand;
 	std::vector<float> segHost;
 	uint32_t nseg;
 	bool ok;
@@ -93,13 +96,30 @@ class MetalAccBackend : public DanuAccBackend
 		[cb waitUntilCompleted];
 	}
 
+	void encode(id<MTLComputeCommandEncoder> enc, id<MTLComputePipelineState> ps, MTLSize grid)
+	{
+		[enc setComputePipelineState:ps];
+		NSUInteger w = ps.threadExecutionWidth;
+		NSUInteger h = grid.height > 1 ? MAX((NSUInteger)1, ps.maxTotalThreadsPerThreadgroup / w) : 1;
+		if (h > 8) h = 8;
+		[enc dispatchThreads:grid threadsPerThreadgroup:MTLSizeMake(w, h, 1)];
+	}
+
+	NUMERIC_TYPE reduce_seg()
+	{
+		const float *s = (const float *)[bSeg contents];
+		NUMERIC_TYPE Hmax = C(0.0);
+		for (size_t k = 0; k < (size_t)nseg * Par->ysz; k++) Hmax = getmax(Hmax, s[k]);
+		return Hmax;
+	}
+
 	void set_params(const DanuAccParams &P)
 	{
 		memcpy([bParams contents], &P, sizeof(DanuAccParams));
 	}
 
 public:
-	MetalAccBackend(Pars *p, Arrays *a, int verbose) : Par(p), Arr(a), ok(true)
+	MetalAccBackend(Pars *p, Arrays *a, int verbose) : Par(p), Arr(a), ok(true), max_ready(false)
 	{
 		device = MTLCreateSystemDefaultDevice();
 		if (!device || !device.hasUnifiedMemory) { ok = false; return; }
@@ -112,6 +132,7 @@ public:
 		psH = pipe(lib, "acc_update_h", verbose);
 		psQs = pipe(lib, "acc_update_qs", verbose);
 		psMaxima = pipe(lib, "acc_maxima", verbose);
+		psDry = pipe(lib, "acc_dry_candidates", verbose);
 		if (!ok) return;
 
 		const size_t nc = (size_t)Par->xsz * Par->ysz;
@@ -121,6 +142,15 @@ public:
 		bParams = [device newBufferWithLength:sizeof(DanuAccParams) options:MTLResourceStorageModeShared];
 		nseg = (uint32_t)((Par->xsz + kSegLen - 1) / kSegLen);
 		bSeg = [device newBufferWithLength:sizeof(float) * nseg * Par->ysz options:MTLResourceStorageModeShared];
+		bParamsQ = [device newBufferWithLength:sizeof(DanuAccParams) options:MTLResourceStorageModeShared];
+		bCount = [device newBufferWithLength:sizeof(uint32_t) options:MTLResourceStorageModeShared];
+		bList = [device newBufferWithLength:sizeof(int) * nc options:MTLResourceStorageModeShared];
+		max_ready = false;
+		{
+			DanuAccParams Q; memset(&Q, 0, sizeof Q);
+			Q.xsz = Par->xsz; Q.ysz = Par->ysz; Q.dA = Par->dA;
+			memcpy([bParamsQ contents], &Q, sizeof Q);
+		}
 
 		bDEM = move((void **)&Arr->DEM, nc * F);
 		bH = move((void **)&Arr->H, nc * F);
@@ -146,21 +176,16 @@ public:
 
 	NUMERIC_TYPE max_h()
 	{
-		DanuAccParams P; memset(&P, 0, sizeof P);
-		P.xsz = Par->xsz; P.ysz = Par->ysz;
-		set_params(P);
+		if (max_ready) { max_ready = false; return reduce_seg(); }
 		uint32_t seglen = kSegLen;
 		run(psMax, MTLSizeMake(nseg, Par->ysz, 1), ^(id<MTLComputeCommandEncoder> e) {
-			[e setBuffer:bParams offset:0 atIndex:0];
+			[e setBuffer:bParamsQ offset:0 atIndex:0];
 			[e setBuffer:bH offset:0 atIndex:1];
 			[e setBuffer:bMask offset:0 atIndex:2];
 			[e setBuffer:bSeg offset:0 atIndex:3];
 			[e setBytes:&seglen length:sizeof seglen atIndex:4];
 		});
-		const float *s = (const float *)[bSeg contents];
-		NUMERIC_TYPE Hmax = C(0.0);
-		for (size_t k = 0; k < (size_t)nseg * Par->ysz; k++) Hmax = getmax(Hmax, s[k]);
-		return Hmax;
+		return reduce_seg();
 	}
 
 	void faces(const DanuAccParams &P)
@@ -204,33 +229,70 @@ public:
 		});
 	}
 
-	void update_qs(NUMERIC_TYPE dxinv)
+	void dry_check(NUMERIC_TYPE Tstep, NUMERIC_TYPE dA, NUMERIC_TYPE DepthThresh)
 	{
-		DanuAccParams P; memset(&P, 0, sizeof P);
-		P.xsz = Par->xsz; P.ysz = Par->ysz;
-		set_params(P);
-		float d = dxinv;
-		run(psQs, MTLSizeMake(Par->xsz + 1, Par->ysz + 1, 1), ^(id<MTLComputeCommandEncoder> e) {
-			[e setBuffer:bParams offset:0 atIndex:0];
-			[e setBuffer:bQx offset:0 atIndex:1];
-			[e setBuffer:bQy offset:0 atIndex:2];
-			[e setBuffer:bQxold offset:0 atIndex:3];
-			[e setBuffer:bQyold offset:0 atIndex:4];
-			[e setBytes:&d length:sizeof d atIndex:5];
+		*(uint32_t *)[bCount contents] = 0;
+		MaximaArgs a = {Tstep, Tstep, DepthThresh, NULLVAL, Par->xsz * Par->ysz};
+		run(psDry, MTLSizeMake(Par->xsz, Par->ysz, 1), ^(id<MTLComputeCommandEncoder> e) {
+			[e setBytes:&a length:sizeof a atIndex:0];
+			[e setBuffer:bParamsQ offset:0 atIndex:1];
+			[e setBuffer:bH offset:0 atIndex:2];
+			[e setBuffer:bQx offset:0 atIndex:3];
+			[e setBuffer:bQy offset:0 atIndex:4];
+			[e setBuffer:bCount offset:0 atIndex:5];
+			[e setBuffer:bList offset:0 atIndex:6];
 		});
+		uint32_t n = *(uint32_t *)[bCount contents];
+		if (n == 0) return;
+		const int *list = (const int *)[bList contents];
+		cand.assign(list, list + n);
+		std::sort(cand.begin(), cand.end());
+		const int xsz = Par->xsz;
+		for (size_t k = 0; k < cand.size(); k++)
+		{
+			int p = cand[k];
+			danu_dry_check_cell(p % xsz, p / xsz, xsz, Tstep, dA, Arr->H + p, Arr->Qx, Arr->Qy);
+		}
 	}
 
-	void maxima(NUMERIC_TYPE t, NUMERIC_TYPE Tstep, NUMERIC_TYPE DepthThresh)
+	void end_step(NUMERIC_TYPE dxinv, int do_maxima, NUMERIC_TYPE t, NUMERIC_TYPE Tstep, NUMERIC_TYPE DepthThresh)
 	{
+		float d = dxinv;
 		MaximaArgs a = {t, Tstep, DepthThresh, NULLVAL, Par->xsz * Par->ysz};
-		run(psMaxima, MTLSizeMake(Par->xsz * Par->ysz, 1, 1), ^(id<MTLComputeCommandEncoder> e) {
+		uint32_t seglen = kSegLen;
+		id<MTLCommandBuffer> cb = [queue commandBuffer];
+		id<MTLComputeCommandEncoder> e = [cb computeCommandEncoder];
+		[e setBuffer:bParamsQ offset:0 atIndex:0];
+		[e setBuffer:bQx offset:0 atIndex:1];
+		[e setBuffer:bQy offset:0 atIndex:2];
+		[e setBuffer:bQxold offset:0 atIndex:3];
+		[e setBuffer:bQyold offset:0 atIndex:4];
+		[e setBytes:&d length:sizeof d atIndex:5];
+		encode(e, psQs, MTLSizeMake(Par->xsz + 1, Par->ysz + 1, 1));
+		[e endEncoding];
+		if (do_maxima)
+		{
+			e = [cb computeCommandEncoder];
 			[e setBytes:&a length:sizeof a atIndex:0];
 			[e setBuffer:bH offset:0 atIndex:1];
 			[e setBuffer:bInit offset:0 atIndex:2];
 			[e setBuffer:bTotal offset:0 atIndex:3];
 			[e setBuffer:bMaxH offset:0 atIndex:4];
 			[e setBuffer:bMaxHtm offset:0 atIndex:5];
-		});
+			encode(e, psMaxima, MTLSizeMake(Par->xsz * Par->ysz, 1, 1));
+			[e endEncoding];
+		}
+		e = [cb computeCommandEncoder];
+		[e setBuffer:bParamsQ offset:0 atIndex:0];
+		[e setBuffer:bH offset:0 atIndex:1];
+		[e setBuffer:bMask offset:0 atIndex:2];
+		[e setBuffer:bSeg offset:0 atIndex:3];
+		[e setBytes:&seglen length:sizeof seglen atIndex:4];
+		encode(e, psMax, MTLSizeMake(nseg, Par->ysz, 1));
+		[e endEncoding];
+		[cb commit];
+		[cb waitUntilCompleted];
+		max_ready = true;
 	}
 
 	void finish()
