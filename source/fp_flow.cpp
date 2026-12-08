@@ -1,3 +1,4 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: FloodplainQ ACC faces call gpu/acc_kernels.h.
 /*
 *****************************************************************************
 FLOODPLAIN FLOW
@@ -11,6 +12,7 @@ equations).
 */
 
 #include "lisflood.h"
+#include "gpu/acc_kernels.h"
 
 //-----------------------------------------------------------------------------
 // CALCULATES FLOODPLAIN, OVERBANK AND WEIR FLOWS
@@ -25,6 +27,9 @@ void FloodplainQ(States *Statesptr,Pars *Parptr,Solver *Solverptr, Arrays *Arrpt
   if(Statesptr->acceleration==ON) CalcT(Parptr, Solverptr, Arrptr);
   if(Statesptr->Roe==ON) CalcTRoe(Parptr, Solverptr, Arrptr);
   TmpTstep = Solverptr->Tstep;
+  // Danu: ACC face parameters built once per step (2026-12-08)
+  DanuAccParams AccP;
+  if(Statesptr->acceleration==ON) AccP=danu_acc_params(Statesptr,Parptr,Solverptr,Arrptr);
 
 	// Calculate Qx
 #pragma omp parallel for private( i, h0, h1, hptr0,qptr,wiptr,TSptr,ThreadTS) 
@@ -46,7 +51,7 @@ void FloodplainQ(States *Statesptr,Pars *Parptr,Solver *Solverptr, Arrays *Arrpt
       {
         if(Statesptr->weirs==ON && *wiptr!=-1) *qptr=CalcWeirQx(i,j,Parptr, Arrptr, Solverptr, Statesptr, SGCptr); // timestep update needed here TSptr
         else if(Statesptr->porosity==ON) *qptr=CalcFPQxPor(i,j,Statesptr, Parptr, Solverptr, Arrptr); // timestep update needed here TSptr
-		else if(Statesptr->acceleration==ON) *qptr=CalcFPQxAcc(i,j,Statesptr, Parptr, Solverptr, Arrptr);
+		else if(Statesptr->acceleration==ON) *qptr=danu_acc_qx(i,j,AccP,Arrptr->DEM,Arrptr->H,Arrptr->Qxold,Arrptr->Qyold,Arrptr->Manningsn,Arrptr->ChanMask,Arrptr->Vx,Arrptr->maxVx);
         else if(Statesptr->Roe==ON) *qptr=CalcFPQxRoe(i,j,Statesptr, Parptr, Solverptr, Arrptr);
 		else if(Statesptr->adaptive_ts==ON || Statesptr->qlim==ON) *qptr=CalcFPQx(i,j,Statesptr, Parptr, Solverptr, Arrptr, TSptr);
       }
@@ -94,7 +99,7 @@ void FloodplainQ(States *Statesptr,Pars *Parptr,Solver *Solverptr, Arrays *Arrpt
       {
         if(Statesptr->weirs==ON && *wiptr!=-1) *qptr=CalcWeirQy(i,j, Parptr, Arrptr, Solverptr, Statesptr, SGCptr); // timestep update needed here TSptr
         else if(Statesptr->porosity==ON) *qptr=CalcFPQyPor(i,j,Statesptr, Parptr, Solverptr, Arrptr); // timestep update needed here TSptr
-		else if(Statesptr->acceleration==ON) *qptr=CalcFPQyAcc(i,j,Statesptr, Parptr, Solverptr, Arrptr);
+		else if(Statesptr->acceleration==ON) *qptr=danu_acc_qy(i,j,AccP,Arrptr->DEM,Arrptr->H,Arrptr->Qxold,Arrptr->Qyold,Arrptr->Manningsn,Arrptr->ChanMask,Arrptr->Vy,Arrptr->maxVy);
         else if(Statesptr->Roe==ON) *qptr=CalcFPQyRoe(i,j,Statesptr, Parptr, Solverptr, Arrptr);
 		else if(Statesptr->adaptive_ts==ON || Statesptr->qlim==ON) *qptr=CalcFPQy(i,j,Statesptr, Parptr, Solverptr, Arrptr, TSptr);
       }

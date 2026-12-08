@@ -1,3 +1,4 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: UpdateH non-porous cell body from gpu/acc_kernels.h.
 /*
 *****************************************************************************
 ITERATEQ and UPDATEH
@@ -8,6 +9,7 @@ ITERATEQ and UPDATEH
 */
 
 #include "lisflood.h"
+#include "gpu/acc_kernels.h"
 #include "rain/rain.h"
 #include "sgc.h"
 
@@ -512,6 +514,8 @@ void UpdateH(States *Statesptr, Pars *Parptr, Solver *Solverptr, BoundCs *BCptr,
 		}
 	}
 
+	// Danu: parameters for the shared cell body (2026-12-08)
+	DanuAccParams AccP = danu_acc_params(Statesptr, Parptr, Solverptr, Arrptr);
 	// Calculate dV (-ve => outflow) and update NewH
 #pragma omp parallel for private( i,qxptr0,qyptr0,qyptr1,hptr,mptr,dV,dAPorTemp)
 	for (j = 0; j<Parptr->ysz; j++)
@@ -536,9 +540,8 @@ void UpdateH(States *Statesptr, Pars *Parptr, Solver *Solverptr, BoundCs *BCptr,
 				}
 				else
 				{
-					dV = Solverptr->Tstep*(*qxptr0 - *(qxptr0 + 1) + *qyptr0 - *qyptr1);
-					(*hptr) += dV / Parptr->dA;
-					if (*hptr<C(0.0)) *hptr = C(0.0);
+					// Danu: shared with the GPU back ends (gpu/acc_kernels.h)
+					danu_update_h_cell(i, j, AccP, Arrptr->Qx, Arrptr->Qy, Arrptr->ChanMask, Arrptr->H);
 
 
 					//if (j == 0 && i == 79) {
