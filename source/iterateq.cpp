@@ -538,7 +538,16 @@ void UpdateH(States *Statesptr, Pars *Parptr, Solver *Solverptr, BoundCs *BCptr,
 	// Danu: parameters for the shared cell body (2026-12-08)
 	DanuAccParams AccP = danu_acc_params(Statesptr, Parptr, Solverptr, Arrptr);
 	// Calculate dV (-ve => outflow) and update NewH
-	if (acc_gpu != NULL) acc_gpu->update_h(AccP); // porosity is never on here
+	// porosity is never on here. The dense update can wait for the end of the
+	// step when nothing before then touches H: no HFIX/HVAR point sources
+	// (below) and no hazard output (UpdateV).
+	if (acc_gpu != NULL)
+	{
+		int defer = (Statesptr->hazard != ON);
+		for (int ps_index = 0; ps_index < BCptr->numPS; ps_index++)
+			if (BCptr->PS_Ident[ps_index] == HFIX2 || BCptr->PS_Ident[ps_index] == HVAR3) defer = 0;
+		acc_gpu->update_h(AccP, defer);
+	}
 	else
 	{
 #pragma omp parallel for private( i,qxptr0,qyptr0,qyptr1,hptr,mptr,dV,dAPorTemp)

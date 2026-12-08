@@ -120,7 +120,6 @@ kernel void acc_maxima(
 // DryCheck candidates (see danu_dry_candidate): appended to a list in any
 // order; the host sorts the list and finishes those cells in raster order.
 kernel void acc_dry_candidates(
-	constant DanuMaximaArgs &A [[buffer(0)]],
 	const device DanuAccParams &P [[buffer(1)]],
 	const device float *H [[buffer(2)]],
 	const device float *Qx [[buffer(3)]],
@@ -131,7 +130,7 @@ kernel void acc_dry_candidates(
 {
 	int i = (int)gid.x, j = (int)gid.y;
 	if (i >= P.xsz || j >= P.ysz) return;
-	if (danu_dry_candidate(i, j, P.xsz, A.Tstep, P.dA, A.DepthThresh, H, Qx, Qy))
+	if (danu_dry_candidate(i, j, P.xsz, P.ysz, P.Tstep, P.dA, P.DepthThresh, H, Qx, Qy))
 	{
 		uint k = atomic_fetch_add_explicit(count, 1u, memory_order_relaxed);
 		list[k] = i + j*P.xsz;

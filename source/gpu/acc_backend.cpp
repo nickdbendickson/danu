@@ -16,8 +16,10 @@ class CpuLoopBackend : public DanuAccBackend
 	Pars *Par;
 	Arrays *Arr;
 	std::vector<int> cand;
+	DanuAccParams pendP;
+	bool pending;
 public:
-	CpuLoopBackend(Pars *p, Arrays *a) : Par(p), Arr(a) {}
+	CpuLoopBackend(Pars *p, Arrays *a) : Par(p), Arr(a), pending(false) {}
 	const char *name() const { return "CPU loops (reference)"; }
 
 	NUMERIC_TYPE max_h()
@@ -52,9 +54,20 @@ public:
 					Arr->Qy[pq] = danu_acc_qy(i, j, P, Arr->DEM, Arr->H, Arr->Qxold, Arr->Qyold,
 						Arr->Manningsn, Arr->ChanMask, Arr->Vy, Arr->maxVy);
 			}
+		const int n = xsz*ysz;
+		cand.clear();
+		for (int p = 0; p < n; p++)
+			if (danu_dry_candidate(p % xsz, p / xsz, xsz, ysz, P.Tstep, P.dA, P.DepthThresh, Arr->H, Arr->Qx, Arr->Qy))
+				cand.push_back(p);
 	}
 
-	void update_h(const DanuAccParams &P)
+	void update_h(const DanuAccParams &P, int defer)
+	{
+		if (defer) { pendP = P; pending = true; return; }
+		run_update_h(P);
+	}
+
+	void run_update_h(const DanuAccParams &P)
 	{
 		const int xsz = Par->xsz, ysz = Par->ysz;
 #pragma omp parallel for
@@ -65,21 +78,19 @@ public:
 
 	void dry_check(NUMERIC_TYPE Tstep, NUMERIC_TYPE dA, NUMERIC_TYPE DepthThresh)
 	{
-		const int xsz = Par->xsz, n = Par->xsz*Par->ysz;
-		cand.clear();
-		for (int p = 0; p < n; p++)
-			if (danu_dry_candidate(p % xsz, p / xsz, xsz, Tstep, dA, DepthThresh, Arr->H, Arr->Qx, Arr->Qy))
-				cand.push_back(p);
+		const int xsz = Par->xsz;
 		std::sort(cand.begin(), cand.end());
 		for (size_t k = 0; k < cand.size(); k++)
 		{
 			int p = cand[k];
-			danu_dry_check_cell(p % xsz, p / xsz, xsz, Tstep, dA, Arr->H + p, Arr->Qx, Arr->Qy);
+			if (Arr->H[p] > DepthThresh)
+				danu_dry_check_cell(p % xsz, p / xsz, xsz, Tstep, dA, Arr->H + p, Arr->Qx, Arr->Qy);
 		}
 	}
 
 	void end_step(NUMERIC_TYPE dxinv, int do_maxima, NUMERIC_TYPE t, NUMERIC_TYPE Tstep, NUMERIC_TYPE DepthThresh)
 	{
+		if (pending) { run_update_h(pendP); pending = false; }
 		const int xsz = Par->xsz, ysz = Par->ysz;
 #pragma omp parallel for
 		for (int j = 0; j < ysz; j++)
