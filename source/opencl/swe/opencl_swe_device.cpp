@@ -1,5 +1,5 @@
 // Danu (GPL-3.0), 2026-12-08: the OpenCL device for the shallow-water kernels
-// (gpu/swe/swe_device.h), for Intel Arc / Iris, AMD, NVIDIA and other
+// (FV2, DG2; gpu/swe/swe_device.h), for Intel Arc / Iris, AMD, NVIDIA and other
 // OpenCL 1.2 devices. Every buffer is page-aligned host memory behind a
 // CL_MEM_USE_HOST_PTR buffer: the host maps it to read or write it (free on
 // integrated GPUs and CPU devices, a copy on discrete GPUs).
@@ -49,7 +49,7 @@ class OpenClDevice : public Device
 	cl_device_id dev;
 	cl_command_queue q;
 	cl_program prog;
-	cl_kernel k;
+	cl_kernel kern[2];
 	cl_mem mem[B_COUNT];
 	void *host[B_COUNT];
 	size_t bytes[B_COUNT];
@@ -59,7 +59,7 @@ class OpenClDevice : public Device
 	bool check(cl_int e, const char *what)
 	{
 		if (e == CL_SUCCESS) return true;
-		printf("Danu FV2 OpenCL: %s failed (%d)\n", what, (int)e);
+		printf("Danu OpenCL: %s failed (%d)\n", what, (int)e);
 		ok = false;
 		return false;
 	}
@@ -90,7 +90,7 @@ class OpenClDevice : public Device
 				{
 					char nm[256] = {0};
 					clGetDeviceInfo(devs[d], CL_DEVICE_NAME, sizeof nm - 1, nm, NULL);
-					printf("Danu FV2 OpenCL: device %d: %s%s\n", idx, nm, (t & CL_DEVICE_TYPE_GPU) ? " (GPU)" : "");
+					printf("Danu OpenCL: device %d: %s%s\n", idx, nm, (t & CL_DEVICE_TYPE_GPU) ? " (GPU)" : "");
 				}
 				if (idx == wanted) chosen = devs[d];
 				if (!any) any = devs[d];
@@ -103,22 +103,24 @@ class OpenClDevice : public Device
 
 	void set_fixed_args()
 	{
-		for (int s = 0; s < B_COUNT; s++)
-		{
-			if (s >= B_U1 && s <= B_OUTDUMMY) continue;
-			check(clSetKernelArg(k, s, sizeof(cl_mem), &mem[s]), "clSetKernelArg");
-		}
+		for (int q = 0; q < 2; q++)
+			for (int s = 0; s < B_COUNT; s++)
+			{
+				if (s >= B_U1 && s <= B_OUTDUMMY) continue;
+				check(clSetKernelArg(kern[q], s, sizeof(cl_mem), &mem[s]), "clSetKernelArg");
+			}
 		args_set = true;
 	}
 
 public:
 	OpenClDevice(int v) : verbose(v), ok(true), host_owned(false), args_set(false),
-		ctx(NULL), dev(NULL), q(NULL), prog(NULL), k(NULL)
+		ctx(NULL), dev(NULL), q(NULL), prog(NULL)
 	{
+		kern[0] = kern[1] = NULL;
 		for (int s = 0; s < B_COUNT; s++) { mem[s] = NULL; host[s] = NULL; bytes[s] = 0; }
 		if (sizeof(NUMERIC_TYPE) != 4)
 		{
-			printf("Danu FV2 OpenCL: only the single-precision build runs on OpenCL\n");
+			printf("Danu OpenCL: only the single-precision build runs on OpenCL\n");
 			ok = false; return;
 		}
 		if (!pick_device()) { ok = false; return; }
@@ -129,7 +131,7 @@ public:
 		clGetDeviceInfo(dev, CL_DEVICE_SINGLE_FP_CONFIG, sizeof fp, &fp, NULL);
 		if (!(fp & CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT))
 		{
-			printf("Danu FV2 OpenCL: %s cannot round divide and sqrt like the CPU\n", nm);
+			printf("Danu OpenCL: %s cannot round divide and sqrt like the CPU\n", nm);
 			ok = false; return;
 		}
 		cl_int e;
@@ -147,13 +149,17 @@ public:
 			clGetProgramBuildInfo(prog, dev, CL_PROGRAM_BUILD_LOG, 0, NULL, &n);
 			std::string log(n, '\0');
 			clGetProgramBuildInfo(prog, dev, CL_PROGRAM_BUILD_LOG, n, &log[0], NULL);
-			printf("Danu FV2 OpenCL: kernel build failed on %s:\n%s\n", nm, log.c_str());
+			printf("Danu OpenCL: kernel build failed on %s:\n%s\n", nm, log.c_str());
 			ok = false; return;
 		}
-		k = clCreateKernel(prog, "dsw_fv2", &e);
-		if (!check(e, "clCreateKernel")) return;
-		size_t wg = 0;
-		clGetKernelWorkGroupInfo(k, dev, CL_KERNEL_WORK_GROUP_SIZE, sizeof wg, &wg, NULL);
+		kern[0] = clCreateKernel(prog, "dsw_fv2", &e);
+		if (!check(e, "clCreateKernel dsw_fv2")) return;
+		kern[1] = clCreateKernel(prog, "dsw_dg2", &e);
+		if (!check(e, "clCreateKernel dsw_dg2")) return;
+		size_t wg = 0, wg2 = 0;
+		clGetKernelWorkGroupInfo(kern[0], dev, CL_KERNEL_WORK_GROUP_SIZE, sizeof wg, &wg, NULL);
+		clGetKernelWorkGroupInfo(kern[1], dev, CL_KERNEL_WORK_GROUP_SIZE, sizeof wg2, &wg2, NULL);
+		if (wg2 < wg) wg = wg2;
 		if (wg == 0) wg = 64;
 		local2[0] = 32; local2[1] = 8;
 		while (local2[0] * local2[1] > wg && local2[1] > 1) local2[1] /= 2;
@@ -169,7 +175,7 @@ public:
 			if (mem[s]) clReleaseMemObject(mem[s]);
 			if (host[s]) aligned_free_4k(host[s]);
 		}
-		if (k) clReleaseKernel(k);
+		for (int q = 0; q < 2; q++) if (kern[q]) clReleaseKernel(kern[q]);
 		if (prog) clReleaseProgram(prog);
 		if (q) clReleaseCommandQueue(q);
 		if (ctx) clReleaseContext(ctx);
@@ -203,6 +209,7 @@ public:
 		if (!ok) return;
 		host_end();
 		if (!args_set) set_fixed_args();
+		cl_kernel k = kern[P.scheme == DSW_SCHEME_DG2 ? 1 : 0];
 		check(clSetKernelArg(k, B_U1, sizeof(cl_mem), &mem[u]), "arg U");
 		check(clSetKernelArg(k, B_UX, sizeof(cl_mem), &mem[a]), "arg A");
 		check(clSetKernelArg(k, B_UINT, sizeof(cl_mem), &mem[b]), "arg B");
@@ -224,7 +231,7 @@ public:
 		}
 		if (!ok)
 		{
-			printf("Danu FV2 OpenCL: results are not reliable; stopping\n");
+			printf("Danu OpenCL: results are not reliable; stopping\n");
 			exit(1);
 		}
 	}
@@ -240,7 +247,7 @@ public:
 				0, bytes[s], 0, NULL, NULL, &e);
 			if (e != CL_SUCCESS || p != host[s])
 			{
-				printf("\nDanu FV2 OpenCL: map failed (%d); results are not reliable\n", (int)e);
+				printf("\nDanu OpenCL: map failed (%d); results are not reliable\n", (int)e);
 				exit(1);
 			}
 		}

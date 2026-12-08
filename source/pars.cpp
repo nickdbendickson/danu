@@ -1,3 +1,5 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: the cuda keyword
+// is accepted for FV2 and DG2 in builds without CUDA (Danu devices).
 /*
 *****************************************************************************
 LOAD PARAMETER FILE PARAMETERS
@@ -1078,7 +1080,9 @@ void CheckParams(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Solver *Solv
 	}
 
 #if !defined(CUDA) && !defined(METAL_ENABLED)
-	if (Statesptr->cuda == ON)
+	// Danu: FV2 and DG2 with the cuda keyword run on a Danu device
+	// (gpu/swe/swe_simulate.cpp), which says so if none can start
+	if (Statesptr->cuda == ON && Statesptr->fv2 != ON && Statesptr->dg2 != ON)
 	{
 		printf("\nERROR: lisflood has not been compiled with CUDA support. Aborting...\n\n");
 		exit(1);

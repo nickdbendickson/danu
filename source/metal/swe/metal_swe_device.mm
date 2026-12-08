@@ -1,5 +1,5 @@
 // Danu (GPL-3.0), 2026-12-08: the Metal device for the shallow-water kernels
-// (gpu/swe/swe_device.h) on Apple Silicon. Every buffer is shared storage, so
+// (FV2, DG2; gpu/swe/swe_device.h) on Apple Silicon. Every buffer is shared storage, so
 // the host reads and writes the GPU's memory directly once the queued work is
 // done. Kernels are encoded into one serial compute encoder (each dispatch
 // sees the writes of the one before) until the host needs the memory.
@@ -20,7 +20,8 @@ class MetalDevice : public Device
 	bool ok;
 	id<MTLDevice> device;
 	id<MTLCommandQueue> queue;
-	id<MTLComputePipelineState> ps;
+	id<MTLComputePipelineState> pso[2];
+	int cur;
 	id<MTLCommandBuffer> cb;
 	id<MTLComputeCommandEncoder> enc;
 	id<MTLBuffer> buf[B_COUNT];
@@ -40,9 +41,9 @@ class MetalDevice : public Device
 			if (![[NSFileManager defaultManager] fileExistsAtPath:p]) continue;
 			NSError *err = nil;
 			id<MTLLibrary> lib = [dev newLibraryWithURL:[NSURL fileURLWithPath:p] error:&err];
-			if (lib) { if (verbose) printf("Danu FV2 Metal: kernels %s\n", [p UTF8String]); return lib; }
+			if (lib) { if (verbose) printf("Danu Metal: kernels %s\n", [p UTF8String]); return lib; }
 		}
-		printf("Danu FV2 Metal: metal_swe_kernels.metallib not found beside the executable\n");
+		printf("Danu Metal: metal_swe_kernels.metallib not found beside the executable\n");
 		return nil;
 	}
 
@@ -55,7 +56,7 @@ class MetalDevice : public Device
 			[cb waitUntilCompleted];
 			if (cb.status == MTLCommandBufferStatusError)
 			{
-				printf("Danu FV2 Metal: GPU error: %s\n", [[cb.error localizedDescription] UTF8String]);
+				printf("Danu Metal: GPU error: %s\n", [[cb.error localizedDescription] UTF8String]);
 				exit(1);
 			}
 			cb = nil;
@@ -63,12 +64,12 @@ class MetalDevice : public Device
 	}
 
 public:
-	MetalDevice(int v) : verbose(v), ok(true), cb(nil), enc(nil)
+	MetalDevice(int v) : verbose(v), ok(true), cur(-1), cb(nil), enc(nil)
 	{
 		for (int s = 0; s < B_COUNT; s++) buf[s] = nil;
 		if (sizeof(NUMERIC_TYPE) != 4)
 		{
-			printf("Danu FV2 Metal: only the single-precision build runs on Metal\n");
+			printf("Danu Metal: only the single-precision build runs on Metal\n");
 			ok = false; return;
 		}
 		device = MTLCreateSystemDefaultDevice();
@@ -76,13 +77,17 @@ public:
 		queue = [device newCommandQueue];
 		id<MTLLibrary> lib = load_library(device, verbose);
 		if (!lib) { ok = false; return; }
-		id<MTLFunction> f = [lib newFunctionWithName:@"dsw_fv2"];
-		NSError *err = nil;
-		ps = f ? [device newComputePipelineStateWithFunction:f error:&err] : nil;
-		if (!ps)
+		const char *names[2] = {"dsw_fv2", "dsw_dg2"};
+		for (int q = 0; q < 2; q++)
 		{
-			printf("Danu FV2 Metal: dsw_fv2: %s\n", err ? [[err localizedDescription] UTF8String] : "missing");
-			ok = false; return;
+			id<MTLFunction> f = [lib newFunctionWithName:[NSString stringWithUTF8String:names[q]]];
+			NSError *err = nil;
+			pso[q] = f ? [device newComputePipelineStateWithFunction:f error:&err] : nil;
+			if (!pso[q])
+			{
+				printf("Danu Metal: %s: %s\n", names[q], err ? [[err localizedDescription] UTF8String] : "missing");
+				ok = false; return;
+			}
 		}
 		devname = std::string("Metal ") + [[device name] UTF8String];
 	}
@@ -110,10 +115,13 @@ public:
 		if (!enc)
 		{
 			enc = [cb computeCommandEncoder];
-			[enc setComputePipelineState:ps];
+			cur = -1;
 			for (int s = 0; s < B_COUNT; s++)
 				if (!(s >= B_U1 && s <= B_OUTDUMMY)) [enc setBuffer:buf[s] offset:0 atIndex:s];
 		}
+		int want = P.scheme == DSW_SCHEME_DG2 ? 1 : 0;
+		if (want != cur) { [enc setComputePipelineState:pso[want]]; cur = want; }
+		id<MTLComputePipelineState> ps = pso[want];
 		[enc setBuffer:buf[u] offset:0 atIndex:B_U1];
 		[enc setBuffer:buf[a] offset:0 atIndex:B_UX];
 		[enc setBuffer:buf[b] offset:0 atIndex:B_UINT];

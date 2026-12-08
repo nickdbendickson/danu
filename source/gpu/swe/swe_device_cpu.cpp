@@ -2,6 +2,7 @@
 // the same kernel bodies as the GPUs, in OpenMP loops.
 #include "swe_device.h"
 #include "fv2_dispatch.h"
+#include "dg2_dispatch.h"
 #include <cstdlib>
 #include <cstring>
 
@@ -41,6 +42,13 @@ public:
 		R *psv = (R *)buf[B_PSV], *pscin = (R *)buf[B_PSCIN], *pscout = (R *)buf[B_PSCOUT];
 		R *dinst = (R *)buf[B_DINST], *dcum = (R *)buf[B_DCUM];
 		R *maxH = (R *)buf[B_MAXH], *seg = (R *)buf[B_SEG];
+		R *Z1x = (R *)buf[B_DEM1X], *Z1y = (R *)buf[B_DEM1Y];
+		R *S = (R *)buf[B_SLOPES], *hmax = (R *)buf[B_HMAX];
+		const bool dg2 = (P.scheme == DSW_SCHEME_DG2);
+#define DSW_CALL(X, Y) do { if (dg2) dsw_dg2_dispatch(X, Y, P, DEM, Zx, Zy, man, bct, bcv, U, A, B, OUT, F, \
+	mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg, Z1x, Z1y, S, hmax); \
+	else dsw_fv2_dispatch(X, Y, P, DEM, Zx, Zy, man, bct, bcv, U, A, B, OUT, F, \
+	mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg); } while (0)
 		if (gy <= 1)
 		{
 			// one-dimensional kernels: point sources, ghosts, sums; the point
@@ -48,21 +56,18 @@ public:
 			if (P.kid == DSW_K_PS)
 			{
 				for (int x = 0; x < gx; x++)
-					dsw_fv2_dispatch(x, 0, P, DEM, Zx, Zy, man, bct, bcv, U, A, B, OUT, F,
-						mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg);
+					DSW_CALL(x, 0);
 				return;
 			}
 #pragma omp parallel for schedule(static) if (gx >= kParallelMin)
 			for (int x = 0; x < gx; x++)
-				dsw_fv2_dispatch(x, 0, P, DEM, Zx, Zy, man, bct, bcv, U, A, B, OUT, F,
-					mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg);
+				DSW_CALL(x, 0);
 			return;
 		}
 #pragma omp parallel for schedule(static) if ((long)gx * gy >= kParallelMin)
 		for (int y = 0; y < gy; y++)
 			for (int x = 0; x < gx; x++)
-				dsw_fv2_dispatch(x, y, P, DEM, Zx, Zy, man, bct, bcv, U, A, B, OUT, F,
-					mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg);
+				DSW_CALL(x, y);
 	}
 	void host_begin() {}
 	void host_end() {}

@@ -74,6 +74,21 @@ static inline double dsw_pow(double a, double b) { return pow(a, b); }
 #define DSW_QFIX4 4
 #define DSW_QVAR5 5
 
+// the nine fields of a flow (FV2 and DG2), as planes of one buffer
+#define DSW_H 0
+#define DSW_H1X 1
+#define DSW_H1Y 2
+#define DSW_HU 3
+#define DSW_HU1X 4
+#define DSW_HU1Y 5
+#define DSW_HV 6
+#define DSW_HV1X 7
+#define DSW_HV1Y 8
+
+// the schemes (DswParams.scheme): which entry point a device runs
+#define DSW_SCHEME_FV2 0
+#define DSW_SCHEME_DG2 1
+
 // Everything a kernel reads besides the grids (cuda::geometry, pitch,
 // physical_params, solver_params and dt of the CUDA back end).
 struct DswParams
@@ -86,6 +101,7 @@ struct DswParams
 	int kid;                     // which kernel (dispatch)
 	int nps;                     // point sources
 	int drain;                   // drain_nodata on
+	int scheme;                  // DSW_SCHEME_FV2 or DSW_SCHEME_DG2
 	NUMERIC_TYPE dx, dy, dt;
 	NUMERIC_TYPE g, manning;
 	NUMERIC_TYPE DepthThresh, SpeedThresh, cfl, max_dt, nodata_elevation;
@@ -317,4 +333,35 @@ DSW_FN NUMERIC_TYPE dsw_min_dt(NUMERIC_TYPE dt, NUMERIC_TYPE H, NUMERIC_TYPE HU,
 		return DSW_FMIN(dt, DSW_FMIN(dt_local_x, dt_local_y));
 	}
 	return dt;
+}
+
+// FlowVector::physical_flux_x / _y
+DSW_FN DswFV dsw_flux_x(DswFV U, DSW_IN(DswParams) P)
+{
+	if (U.H <= P.DepthThresh) return dsw_fv(C(0.0), C(0.0), C(0.0));
+	return dsw_fv(U.HU, U.HU*U.HU/U.H + C(0.5)*P.g*U.H*U.H, U.HU*U.HV/U.H);
+}
+DSW_FN DswFV dsw_flux_y(DswFV U, DSW_IN(DswParams) P)
+{
+	if (U.H <= P.DepthThresh) return dsw_fv(C(0.0), C(0.0), C(0.0));
+	return dsw_fv(U.HV, U.HU*U.HV/U.H, U.HV*U.HV/U.H + C(0.5)*P.g*U.H*U.H);
+}
+
+// friction() of cuda_dg2_solver.cu at one point: returns (H, HU, HV) with
+// the new discharges
+DSW_FN DswFV dsw_friction_point(NUMERIC_TYPE n, NUMERIC_TYPE H, NUMERIC_TYPE HU,
+	NUMERIC_TYPE HV, DSW_IN(DswParams) P)
+{
+	if (H <= P.DepthThresh) return dsw_fv(H, C(0.0), C(0.0));
+	NUMERIC_TYPE U = HU/H;
+	NUMERIC_TYPE V = HV/H;
+	if (DSW_FABS(U) <= P.SpeedThresh && DSW_FABS(V) <= P.SpeedThresh)
+		return dsw_fv(H, C(0.0), C(0.0));
+	NUMERIC_TYPE speed = DSW_SQRT(U*U+V*V);
+	NUMERIC_TYPE Cf = P.g * n * n / DSW_POW(H, C(1.0)/C(3.0));
+	NUMERIC_TYPE Sfx = -Cf*U*speed;
+	NUMERIC_TYPE Sfy = -Cf*V*speed;
+	NUMERIC_TYPE Dx = C(1.0) + P.dt*Cf/H * (C(2.0)*U*U + V*V)/speed;
+	NUMERIC_TYPE Dy = C(1.0) + P.dt*Cf/H * (U*U + C(2.0)*V*V)/speed;
+	return dsw_fv(H, HU + P.dt * Sfx / Dx, HV + P.dt * Sfy / Dy);
 }

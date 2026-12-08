@@ -1,11 +1,14 @@
-// Danu (GPL-3.0), 2026-12-08: the host side of FV2 on the shared-kernel
-// devices. It follows lis::cuda::fv2::Simulation::run of LF 8.3
-// (cuda/fv2/cuda_fv2_simulate.cu) step for step: the same input routines, the
+// Danu (GPL-3.0), 2026-12-08: the host side of FV2 and DG2 on the
+// shared-kernel devices. It follows lis::cuda::fv2::Simulation::run and
+// lis::cuda::dg2::Simulation::run of LF 8.3 (cuda_fv2_simulate.cu,
+// cuda_dg2_simulate.cu, which differ only in the DEM, the start slopes and
+// update_flow_variables) step for step: the same input routines, the
 // same kernel order, the same .mass, stage, snapshot and .max output (LF's own
 // cuda/io, stats and sample code, which build without CUDA).
-#include "fv2_simulate.h"
+#include "swe_simulate.h"
 #include "swe_device.h"
 #include "fv2_dispatch.h"
+#include "dg2_dispatch.h"
 #include "../../cuda/io.h"
 #include "../../cuda/stats.h"
 #include "../../cuda/sample.h"
@@ -77,29 +80,44 @@ danu::swe::Device *pick_device(States &states, int verbose, std::string &why)
 
 } // namespace
 
-bool danu_fv2_run(Fnames &filenames, States &states, Pars &pars, Solver &solver, int verbose)
+// a DG2 slope file (dg2::Topography::load_slope, initialise_H_slope)
+static void load_slope(const char *base, const char *suffix, std::vector<NUMERIC_TYPE> &a,
+	Geometry &geometry, int pitch, int offset, int verbose, const char *what)
+{
+	std::string fn = std::string(base) + suffix;
+	FILE *file = fopen_or_die(fn.c_str(), "rb", what, verbose);
+	Geometry g;
+	NUMERIC_TYPE ndv;
+	lis::AsciiRaster::read_header(file, g, ndv);
+	lis::AsciiRaster::match_cell_dimensions_or_die(geometry, g, "dg2::Topography::load");
+	lis::AsciiRaster::read(file, a.data(), geometry, pitch, offset);
+	fclose(file);
+}
+
+bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solver &solver, int verbose)
 {
 	using namespace danu::swe;
 	std::string why;
+	const char *SN = dg2 ? "DG2" : "FV2";
 	if (states.dynamicrainfall == ON || states.rainfall == ON || states.rainfallmask == ON)
 	{
 		if (states.cuda == ON || getenv("DANU_SWE_BACKEND"))
-			printf("Danu FV2: rainfall is not in the Danu FV2 devices yet; running LF's CPU FV2\n");
+			printf("Danu %s: rainfall is not on the Danu devices yet; running LF's CPU %s\n", SN, SN);
 		return false;
 	}
 	if (states.checkpoint == ON)
 	{
 		if (states.cuda == ON || getenv("DANU_SWE_BACKEND"))
-			printf("Danu FV2: checkpointing is not in the Danu FV2 devices; running LF's CPU FV2\n");
+			printf("Danu %s: checkpointing is not on the Danu devices; running LF's CPU %s\n", SN, SN);
 		return false;
 	}
 	Device *dev = pick_device(states, verbose, why);
 	if (!dev)
 	{
-		if (!why.empty()) printf("Danu FV2: %s; running LF's CPU FV2\n", why.c_str());
+		if (!why.empty()) printf("Danu %s: %s; running LF's CPU %s\n", SN, why.c_str(), SN);
 		return false;
 	}
-	printf("Danu FV2 on %s\n", dev->name());
+	printf("Danu %s on %s\n", SN, dev->name());
 
 	// Topography (cuda_fv2_dem.cu): the DEM with a ghost ring, nodata
 	// replaced, the ring clamped to its neighbours
@@ -116,6 +134,24 @@ bool danu_fv2_run(Fnames &filenames, States &states, Pars &pars, Solver &solver,
 	lis::AsciiRaster::replace_no_data(DEM.data(), geometry, pitch, offset,
 		original_no_data_value, pars.nodata_elevation);
 	fclose(dem_file);
+	std::vector<R> DEM1x, DEM1y;
+	if (dg2)
+	{
+		// dg2::Topography: the slope files, zero slopes on the edge cells
+		DEM1x.assign(n, C(0.0)); DEM1y.assign(n, C(0.0));
+		load_slope(filenames.demfilename, "1x", DEM1x, geometry, pitch, offset, verbose, "Loading DEM slopes\n");
+		load_slope(filenames.demfilename, "1y", DEM1y, geometry, pitch, offset, verbose, "Loading DEM slopes\n");
+		for (int j = 1; j < ysz + 1; j++)
+		{
+			DEM1x[j*pitch + 1] = C(0.0); DEM1y[j*pitch + 1] = C(0.0);
+			DEM1x[j*pitch + xsz] = C(0.0); DEM1y[j*pitch + xsz] = C(0.0);
+		}
+		for (int i = 1; i < xsz + 1; i++)
+		{
+			DEM1y[1*pitch + i] = C(0.0); DEM1x[1*pitch + i] = C(0.0);
+			DEM1y[ysz*pitch + i] = C(0.0); DEM1x[ysz*pitch + i] = C(0.0);
+		}
+	}
 	for (int j = 1; j < ysz + 1; j++)
 	{
 		DEM[j*pitch + 0] = DEM[j*pitch + 1];
@@ -141,21 +177,39 @@ bool danu_fv2_run(Fnames &filenames, States &states, Pars &pars, Solver &solver,
 	P.nodata_elevation = pars.nodata_elevation;
 	P.KrivodonovaThresh = solver.krivodonova_threshold;
 	P.drain = pars.drain_nodata ? 1 : 0;
+	P.scheme = dg2 ? DSW_SCHEME_DG2 : DSW_SCHEME_FV2;
 
 	// Zstar_x / Zstar_y (initialise_Zstar_x/_y)
 	std::vector<R> Zx(n, C(0.0)), Zy(n, C(0.0));
 	for (int j = 1; j < ysz + 1; j++)
-		for (int i = 0; i < xsz + 1; i++) dsw_fv2_zstar_x(i, j, P, DEM.data(), Zx.data());
+		for (int i = 0; i < xsz + 1; i++)
+		{
+			if (dg2) dsw_dg2_zstar_x(i, j, P, DEM.data(), DEM1x.data(), Zx.data());
+			else dsw_fv2_zstar_x(i, j, P, DEM.data(), Zx.data());
+		}
 	for (int j = 0; j < ysz + 1; j++)
-		for (int i = 1; i < xsz + 1; i++) dsw_fv2_zstar_y(i, j, P, DEM.data(), Zy.data());
+		for (int i = 1; i < xsz + 1; i++)
+		{
+			if (dg2) dsw_dg2_zstar_y(i, j, P, DEM.data(), DEM1y.data(), Zy.data());
+			else dsw_fv2_zstar_y(i, j, P, DEM.data(), Zy.data());
+		}
 
 	// initial state (initialise_H, initialise_discharge)
-	std::vector<R> H(n, C(0.0)), HU(n, C(0.0)), HV(n, C(0.0));
+	std::vector<R> H(n, C(0.0)), HU(n, C(0.0)), HV(n, C(0.0)), H1x, H1y;
 	if (states.startfile == ON)
 	{
 		lis::StartFile::load(filenames.startfilename, H.data(), geometry, pitch, offset, verbose);
 		if (states.startelev == ON)
 			lis::StartFile::subtract_dem(H.data(), DEM.data(), geometry, pitch, offset);
+		if (dg2)
+		{
+			// dg2 initialise_H_slope (StartFile::load of <startfile>1x / 1y)
+			H1x.assign(n, C(0.0)); H1y.assign(n, C(0.0));
+			std::string f1x = std::string(filenames.startfilename) + "1x";
+			std::string f1y = std::string(filenames.startfilename) + "1y";
+			lis::StartFile::load(f1x.c_str(), H1x.data(), geometry, pitch, offset, verbose);
+			lis::StartFile::load(f1y.c_str(), H1y.data(), geometry, pitch, offset, verbose);
+		}
 	}
 	if (states.startq2d == ON)
 	{
@@ -224,9 +278,11 @@ bool danu_fv2_run(Fnames &filenames, States &states, Pars &pars, Solver &solver,
 	ok = ok && dev->alloc(B_PSCIN, psv.size()*F) && dev->alloc(B_PSCOUT, psv.size()*F);
 	ok = ok && dev->alloc(B_DINST, (P.drain ? n : 1)*F) && dev->alloc(B_DCUM, (P.drain ? n : 1)*F);
 	ok = ok && dev->alloc(B_MAXH, n*F) && dev->alloc(B_SEG, nseg*F);
+	ok = ok && dev->alloc(B_DEM1X, (dg2 ? n : 1)*F) && dev->alloc(B_DEM1Y, (dg2 ? n : 1)*F);
+	ok = ok && dev->alloc(B_SLOPES, (dg2 ? 8*n : 1)*F) && dev->alloc(B_HMAX, F);
 	if (!ok)
 	{
-		printf("Danu FV2: could not allocate the device buffers\n");
+		printf("Danu %s: could not allocate the device buffers\n", SN);
 		exit(1);
 	}
 	dev->host_begin();
@@ -241,6 +297,16 @@ bool danu_fv2_run(Fnames &filenames, States &states, Pars &pars, Solver &solver,
 		memcpy(U1 + DSW_H*n, H.data(), n*F);
 		memcpy(U1 + DSW_HU*n, HU.data(), n*F);
 		memcpy(U1 + DSW_HV*n, HV.data(), n*F);
+		if (!H1x.empty())
+		{
+			memcpy(U1 + DSW_H1X*n, H1x.data(), n*F);
+			memcpy(U1 + DSW_H1Y*n, H1y.data(), n*F);
+		}
+	}
+	if (dg2)
+	{
+		memcpy(dev->ptr(B_DEM1X), DEM1x.data(), n*F);
+		memcpy(dev->ptr(B_DEM1Y), DEM1y.data(), n*F);
 	}
 	memcpy(dev->ptr(B_PSIDX), psidx.data(), psidx.size()*sizeof(int));
 	memcpy(dev->ptr(B_PST), pst.data(), pst.size()*sizeof(int));
@@ -261,12 +327,29 @@ bool danu_fv2_run(Fnames &filenames, States &states, Pars &pars, Solver &solver,
 		case DSW_K_ACCUM: gx = P.drain ? (n > nbcs ? n : nbcs) : nbcs; gy = 1; break;
 		case DSW_K_DTSEG: gx = nseg; gy = 1; break;
 		case DSW_K_ZERO_GHOST: gx = pitch > ysz + 2 ? pitch : ysz + 2; gy = 1; break;
+		case DSW_K_COPY_SLOPES: gx = pitch; gy = ysz + 2; break;
+		case DSW_K_HMAX_SEG: gx = nseg; gy = 1; break;
+		case DSW_K_HMAX_FIN: gx = 1; gy = 1; break;
+		case DSW_K_ZERO_PERIM: gx = gmax; gy = 1; break;
 		default: break;
 		}
 		if (gx <= 0) return;
 		dev->run(P, gx, gy, u, a, b, out);
 	};
 	auto run1 = [&](int kid, int u) { run(kid, u, u, u, u); };
+	// slope limiting before each stage; DG2 then zeroes the edge slopes
+	auto limit = [&](int u) {
+		if (dg2)
+		{
+			if (pars.limit_slopes)
+			{
+				run1(DSW_K_COPY_SLOPES, u);
+				run1(DSW_K_LIMIT, u);
+			}
+			run1(DSW_K_ZERO_PERIM, u);
+		}
+		else if (pars.limit_slopes) run1(DSW_K_LIMIT, u);
+	};
 
 	// time step (DynamicTimestep): adaptive starts at 0 (cuda::dt is zero
 	// until the first update), fixed is InitTstep throughout
@@ -353,10 +436,15 @@ bool danu_fv2_run(Fnames &filenames, States &states, Pars &pars, Solver &solver,
 		solver.itCount++;
 		P.dt = dt;
 
-		// Solver::update_flow_variables
+		// Solver::update_flow_variables (fv2 and dg2)
 		if (friction) run1(DSW_K_FRICTION, B_U1);
+		if (dg2 && pars.limit_slopes)
+		{
+			run1(DSW_K_HMAX_SEG, B_U1);
+			run1(DSW_K_HMAX_FIN, B_U1);
+		}
 		run1(DSW_K_GHOST, B_U1);
-		if (pars.limit_slopes) run1(DSW_K_LIMIT, B_U1);
+		limit(B_U1);
 		P.stage = 1;
 		run1(DSW_K_FACE_X, B_U1);
 		P.kind = 1; run(DSW_K_CELL_X, B_U1, B_U1, B_U1, B_UX);
@@ -365,7 +453,7 @@ bool danu_fv2_run(Fnames &filenames, States &states, Pars &pars, Solver &solver,
 		run1(DSW_K_ZERO_DIS, B_UINT);
 
 		run1(DSW_K_GHOST, B_UINT);
-		if (pars.limit_slopes) run1(DSW_K_LIMIT, B_UINT);
+		limit(B_UINT);
 		P.stage = 2;
 		run1(DSW_K_FACE_X, B_UINT);
 		P.kind = 3; run(DSW_K_CELL_X, B_UINT, B_U1, B_UINT, B_UX);
