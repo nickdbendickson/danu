@@ -7,201 +7,54 @@ Calculate flow between floodplain cells using acceleration formulation.
 
 *****************************************************************************
 */
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: face bodies moved
+// to gpu/acc_kernels.h; danu_acc_params added.
 
 #include "lisflood.h"
+#include "gpu/acc_kernels.h"
 
 //-----------------------------------------------------------------------------
 
 //-----------------------------------------------------------------------------------
 
+// Danu: the face bodies of CalcFPQxAcc and CalcFPQyAcc moved, unchanged, to
+// gpu/acc_kernels.h so the CPU and GPU solvers share them (2026-12-08).
+DanuAccParams danu_acc_params(States *Statesptr,Pars *Parptr,Solver *Solverptr,Arrays *Arrptr)
+{
+  DanuAccParams P;
+  P.xsz=Parptr->xsz;
+  P.ysz=Parptr->ysz;
+  P.fric2D=(Solverptr->fricSolver2D==ON);
+  P.has_manning=(Arrptr->Manningsn!=NULL);
+  P.routing=(Statesptr->routing==ON);
+  P.voutput=(Statesptr->voutput==ON);
+  P.dx=Parptr->dx;
+  P.dA=Parptr->dA;
+  P.g=Solverptr->g;
+  P.theta=Solverptr->theta;
+  P.Tstep=Solverptr->Tstep;
+  P.DepthThresh=Solverptr->DepthThresh;
+  P.MaxHflow=Solverptr->MaxHflow;
+  P.FPn=Parptr->FPn;
+  P.RouteSfThresh=Parptr->RouteSfThresh;
+  return P;
+}
+
 // CALCULATE FLOODPLAIN (ie NON WIER) FLOW BETWEEN A POINT AND ITS W NEIGHBOUR USING ACCELERATION FORMULATION
 NUMERIC_TYPE CalcFPQxAcc(int i,int j,States *Statesptr,Pars *Parptr,Solver *Solverptr,Arrays *Arrptr)
 {
-  NUMERIC_TYPE z0,z1,h0,h1,Sf=C(0.0),hflow,fn,dh=C(0.0),Q,q0,g,dt;
-  int p0,p1,pq0;
-  int pqy1,pqy2, pqy3,pqy4;
-  NUMERIC_TYPE qy_avg,qvect;
-  NUMERIC_TYPE qup,qdown, y0, y1;
-
-  p0=i+j*Parptr->xsz;
-  p1=i+1+j*Parptr->xsz;
-
-
-  //if (j == 0 && i == 79) {
-
-	 // bool test;
-	 // test = 1;
-  //}
-  pq0=i+j*(Parptr->xsz+1)+1;
-
-  z0=Arrptr->DEM[p0];
-  z1=Arrptr->DEM[p1];
-  h0=Arrptr->H[p0];
-  h1=Arrptr->H[p1];
-  q0=Arrptr->Qxold[pq0]; // in m2/s
-  g=Solverptr->g;
-  dt=Solverptr->Tstep;
-
-  if(Solverptr->fricSolver2D==ON){
-	    pqy1=i+j*(Parptr->xsz+1);
-	    pqy2=(i+1)+j*(Parptr->xsz+1);
-	    pqy3=i+(j+1)*(Parptr->xsz+1);
-	    pqy4=(i+1)+(j+1)*(Parptr->xsz+1);
-	    qy_avg=(Arrptr->Qyold[pqy1]+Arrptr->Qyold[pqy2]+Arrptr->Qyold[pqy3]+Arrptr->Qyold[pqy4])/4;
-	    qvect=sqrt(q0*q0+qy_avg*qy_avg);
-  }
-  else{
-	  qvect=q0;
-  }
-
-
-  if(Arrptr->Manningsn!=NULL) fn=C(0.5)*(Arrptr->Manningsn[p0]+Arrptr->Manningsn[p1]);
-  else fn=Parptr->FPn;
-	y0=z0+h0;
-	y1=z1+h1;
-
-	dh=y0-y1;
-  
-    Sf=-dh/Parptr->dx;
-    hflow=getmax(z0+h0,z1+h1)-getmax(z0,z1);
-    hflow=getmax(hflow,0);
-    hflow=getmin(hflow,Solverptr->MaxHflow);
-	// added to record Hflow
-	//Arrptr->Hflowx[pq0] = hflow;
-
-    qup=Arrptr->Qxold[pq0-1];
-    qdown=Arrptr->Qxold[pq0+1];
-    if (i == 0 && qup == 0)
-	{
-		qup = q0;
-	}
-    if (i == Parptr->xsz - 2 && qdown == 0)
-	{
-		qdown = q0;
-	}
-
-    if(MaskTest(Arrptr->ChanMask[p0],Arrptr->ChanMask[p1]) && hflow>Solverptr->DepthThresh)
-	{
-		if (Statesptr->routing==OFF || fabs(Sf)<Parptr->RouteSfThresh) // CCS If routing scheme is enabled, only calc Q where Sf is below threshold value
-		{
-			//Q-centred scheme
-    		Q=((Solverptr->theta*q0+C(0.5)*(1-Solverptr->theta)*(qup+qdown))-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(pow(hflow,(C(10.0)/C(3.0)))))*Parptr->dx;
-
-			//Correction for situations where centred scheme introduces mass errors
-			//if(copysign(1,Q)!= copysign(1,dh)){
-			if (Q*dh < C(0.0)){ // version of line above that will compile on windows machine
-				//Semi-implicit scheme of Bates et al (2010)
-				Q=(q0-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(pow(hflow,(C(10.0)/C(3.0)))))*Parptr->dx;
-			}
-		}
-		else Q=C(0.0);
-    }
-    else Q=C(0.0);
-	// option to save V's
-  if (Statesptr->voutput==ON)
-  {
-	  if (Q!=0)
-	  {
-	    Arrptr->Vx[pq0]=Q/Parptr->dx/hflow;
-	    Arrptr->maxVx[pq0]=getmax(Arrptr->maxVx[pq0],fabs(Arrptr->Vx[pq0]));
-	  }
-	  else Arrptr->Vx[pq0]=C(0.0);
-  }
-  return(Q);
+  DanuAccParams P=danu_acc_params(Statesptr,Parptr,Solverptr,Arrptr);
+  return danu_acc_qx(i,j,P,Arrptr->DEM,Arrptr->H,Arrptr->Qxold,Arrptr->Qyold,
+    Arrptr->Manningsn,Arrptr->ChanMask,Arrptr->Vx,Arrptr->maxVx);
 }
 
 //-----------------------------------------------------------------------------------
 // CALCULATE FLOODPLAIN (ie NON WIER) FLOW BETWEEN A POINT AND ITS S NEIGHBOUR USING ACCELERATION FORMULATION
 NUMERIC_TYPE CalcFPQyAcc(int i,int j,States *Statesptr,Pars *Parptr,Solver *Solverptr,Arrays *Arrptr)
 {
-  NUMERIC_TYPE z0,z1,h0,h1,Sf=C(0.0),hflow,fn,dh=C(0.0),Q=C(0.0),q0,g,dt;
-  int p0,p1,pq0;
-  int pqx1,pqx2, pqx3,pqx4;
-  NUMERIC_TYPE qx_avg,qvect;
-  NUMERIC_TYPE qup,qdown, y0, y1;
-
-  p0=i+j*Parptr->xsz;
-  p1=i+(j+1)*Parptr->xsz;
-  
-  //if (j == 0 && i == 80) {
-
-	 // bool test;
-	 // test = 1;
-  //}
-  pq0=i+(j+1)*(Parptr->xsz+1);
-
-  z0=Arrptr->DEM[p0];
-  z1=Arrptr->DEM[p1];
-  h0=Arrptr->H[p0];
-  h1=Arrptr->H[p1];
-  q0=Arrptr->Qyold[pq0]; // in m2/s
-  g=Solverptr->g;
-  dt=Solverptr->Tstep;
-
-  if(Solverptr->fricSolver2D==ON){
-	  pqx1=i+j*(Parptr->xsz+1);
-	  pqx2=(i+1)+j*(Parptr->xsz+1);
-	  pqx3=i+(j+1)*(Parptr->xsz+1);
-	  pqx4=(i+1)+(j+1)*(Parptr->xsz+1);
-	  qx_avg=(Arrptr->Qxold[pqx1]+Arrptr->Qxold[pqx2]+Arrptr->Qxold[pqx3]+Arrptr->Qxold[pqx4])/4;
-	  qvect=sqrt(q0*q0+qx_avg*qx_avg);
-  }
-  else{
-	  qvect=q0;
-  }
-
-
-  if(Arrptr->Manningsn!=NULL) fn=C(0.5)*(Arrptr->Manningsn[p0]+Arrptr->Manningsn[p1]);
-  else fn=Parptr->FPn;
-	y0=z0+h0;
-	y1=z1+h1;
-	dh=y0-y1;
-
-    Sf=-dh/Parptr->dx;
-    hflow=getmax(z0+h0,z1+h1)-getmax(z0,z1);
-    hflow=getmax(hflow,0);
-    hflow=getmin(hflow,Solverptr->MaxHflow);
-	// added to record Hflow
-	//Arrptr->Hflowy[pq0] = hflow;
-
-    qup=Arrptr->Qyold[i+(j)*(Parptr->xsz+1)];
-    qdown=Arrptr->Qyold[i+(j+2)*(Parptr->xsz+1)];
-    if (j == 0&&qup==0)
-	{
-		qup = q0;
-	}
-    if (j == Parptr->ysz - 2 && qdown == 0)
-	{
-		qdown = q0;
-	}
-    if(MaskTest(Arrptr->ChanMask[p0],Arrptr->ChanMask[p1]) && hflow>Solverptr->DepthThresh) 
-    {
-		if (Statesptr->routing==OFF || fabs(Sf)<Parptr->RouteSfThresh) // CCS If routing scheme is enabled, only calc Q where Sf is below threshold value
-		{
-    		// q-centred scheme
-			Q=((Solverptr->theta*q0+C(0.5)*(1-Solverptr->theta)*(qup+qdown))-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(pow(hflow,(C(10.0)/C(3.0)))))*Parptr->dx;
-
-			//Correction for situations where centred scheme introduces mass errors
-			//if(copysign(1,Q)!= copysign(1,dh)){
-			if (Q*dh < C(0.0)){ // version of line above that will compile on windows machine
-				//Semi-implicit scheme of Bates et al (2010)
-				Q=(q0-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(pow(hflow,(C(10.0)/C(3.0)))))*Parptr->dx;
-			}
-		}
-		else Q=C(0.0);
-    }
-    else Q=C(0.0);
-	// option to save V's
-  if (Statesptr->voutput==ON)
-  {
-	  if (Q!=0)
-	  {
-	    Arrptr->Vy[pq0]=Q/Parptr->dx/hflow;
-	    Arrptr->maxVy[pq0]=getmax(Arrptr->maxVy[pq0],fabs(Arrptr->Vy[pq0]));
-	  }
-	  else Arrptr->Vy[pq0]=C(0.0);
-  }
-  return(Q);
+  DanuAccParams P=danu_acc_params(Statesptr,Parptr,Solverptr,Arrptr);
+  return danu_acc_qy(i,j,P,Arrptr->DEM,Arrptr->H,Arrptr->Qxold,Arrptr->Qyold,
+    Arrptr->Manningsn,Arrptr->ChanMask,Arrptr->Vy,Arrptr->maxVy);
 }
 ////-----------------------------------------------------------------------------------
 //// Calculate max(H) for each timestep
@@ -236,15 +89,18 @@ return(Hmax);
 // Calculate timestep for acceleration version based on 2D shallow water CFL condition
 void CalcT(Pars *Parptr, Solver *Solverptr, Arrays *Arrptr)
 {
+	// Calculate maximum water depth every timestep
+	CalcTFromMaxH(Parptr, Solverptr, CalcMaxH(Parptr, Arrptr));
+}
+// Danu: the rest of CalcT, given the maximum depth (so a GPU back end can
+// supply it), 2026-12-08.
+void CalcTFromMaxH(Pars *Parptr, Solver *Solverptr, NUMERIC_TYPE MH)
+{
 	NUMERIC_TYPE cfl=C(0.7), g;
-	NUMERIC_TYPE MH=C(0.0);
 	NUMERIC_TYPE locT;
 
 	g=Solverptr->g;
 	cfl=Solverptr->cfl;
-	
-	// Calculate maximum water depth every timestep
-	MH=CalcMaxH(Parptr, Arrptr);
 	
 	// Apply local 2D CFL condition and use global minimum timestep to ensure global stability
 	if(MH >	Solverptr->DepthThresh) //Don't apply where h=0 as h appears in equation denominator
