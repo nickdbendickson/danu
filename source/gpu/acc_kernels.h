@@ -5,25 +5,62 @@
 // their order of operations are LF 8.3's exactly: ACC results are sensitive to
 // the last bit, so do not "simplify" them.
 //
-// The header is written in the common subset of C++ and the Metal Shading
-// Language. In C++ it is included after lisflood.h, which defines
+// The header is written in the common subset of C++, the Metal Shading
+// Language and OpenCL C. In C++ it is included after lisflood.h, which defines
 // NUMERIC_TYPE, C(), getmax() and getmin(); Metal defines them itself below.
 #pragma once
 
-#ifdef __METAL_VERSION__
+#if defined(__METAL_VERSION__)
 #define DANU_FN inline
 #define DANU_DEV device
 #define DANU_CDEV const device
+#define DANU_PARAMS const device DanuAccParams &
 #ifndef NUMERIC_TYPE
 #define NUMERIC_TYPE float
 #endif
 #define C(x) x##f
 #define getmax(a, b) fmax(a, b)
 #define getmin(a, b) fmin(a, b)
+#define DANU_POW(a, b) pow(a, b)
+#elif defined(__OPENCL_VERSION__)
+// OpenCL C has no references, so the bodies take the parameters by value.
+// The kernels are built with -cl-fp32-correctly-rounded-divide-sqrt and
+// FP_CONTRACT OFF so that +, -, *, / and sqrt round like the CPU's.
+#pragma OPENCL FP_CONTRACT OFF
+#define DANU_FN static inline
+#define DANU_DEV __global
+#define DANU_CDEV const __global
+#define DANU_PARAMS const DanuAccParams
+typedef struct DanuAccParams DanuAccParams;
+#ifndef NUMERIC_TYPE
+#define NUMERIC_TYPE float
+#endif
+#define C(x) x##f
+#define getmax(a, b) fmax(a, b)
+#define getmin(a, b) fmin(a, b)
+// The OpenCL build puts gpu/danu_powf.h in front of this file. Without
+// doubles on the device, pow is the driver's and ACC is not bit-identical.
+#ifdef DANU_HAVE_POWF
+#define DANU_POW(a, b) danu_powf(a, b)
+#else
+#define DANU_POW(a, b) pow(a, b)
+#endif
 #else
 #define DANU_FN static inline
 #define DANU_DEV
 #define DANU_CDEV const
+#define DANU_PARAMS const DanuAccParams &
+#ifdef __APPLE__
+// the Apple build keeps the platform powf, which the Metal GPU's pow matches
+#define DANU_POW(a, b) pow(a, b)
+#else
+// one powf on every platform and OpenCL device (see danu_powf.h); the
+// double build keeps pow
+#include "danu_powf.h"
+static inline float danu_pow(float a, float b) { return danu_powf(a, b); }
+static inline double danu_pow(double a, double b) { return pow(a, b); }
+#define DANU_POW(a, b) danu_pow(a, b)
+#endif
 #endif
 
 // Everything the face and cell bodies read besides the grids. Plain fields
@@ -52,7 +89,7 @@ DANU_FN int danu_mask_test(int m1, int m2)
 
 // CalcFPQxAcc: flow between cell (i,j) and (i+1,j); returns Q in m3/s and
 // writes Vx/maxVx when velocities are output.
-DANU_FN NUMERIC_TYPE danu_acc_qx(int i, int j, DANU_CDEV DanuAccParams &P,
+DANU_FN NUMERIC_TYPE danu_acc_qx(int i, int j, DANU_PARAMS P,
 	DANU_CDEV NUMERIC_TYPE *DEM, DANU_CDEV NUMERIC_TYPE *H,
 	DANU_CDEV NUMERIC_TYPE *Qxold, DANU_CDEV NUMERIC_TYPE *Qyold,
 	DANU_CDEV NUMERIC_TYPE *Manningsn, DANU_CDEV int *ChanMask,
@@ -116,12 +153,12 @@ DANU_FN NUMERIC_TYPE danu_acc_qx(int i, int j, DANU_CDEV DanuAccParams &P,
 		if (!P.routing || fabs(Sf)<P.RouteSfThresh)
 		{
 			//Q-centred scheme
-    		Q=((P.theta*q0+C(0.5)*(1-P.theta)*(qup+qdown))-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(pow(hflow,(C(10.0)/C(3.0)))))*P.dx;
+    		Q=((P.theta*q0+C(0.5)*(1-P.theta)*(qup+qdown))-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(DANU_POW(hflow,(C(10.0)/C(3.0)))))*P.dx;
 
 			//Correction for situations where centred scheme introduces mass errors
 			if (Q*dh < C(0.0)){
 				//Semi-implicit scheme of Bates et al (2010)
-				Q=(q0-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(pow(hflow,(C(10.0)/C(3.0)))))*P.dx;
+				Q=(q0-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(DANU_POW(hflow,(C(10.0)/C(3.0)))))*P.dx;
 			}
 		}
 		else Q=C(0.0);
@@ -141,7 +178,7 @@ DANU_FN NUMERIC_TYPE danu_acc_qx(int i, int j, DANU_CDEV DanuAccParams &P,
 }
 
 // CalcFPQyAcc: flow between cell (i,j) and (i,j+1).
-DANU_FN NUMERIC_TYPE danu_acc_qy(int i, int j, DANU_CDEV DanuAccParams &P,
+DANU_FN NUMERIC_TYPE danu_acc_qy(int i, int j, DANU_PARAMS P,
 	DANU_CDEV NUMERIC_TYPE *DEM, DANU_CDEV NUMERIC_TYPE *H,
 	DANU_CDEV NUMERIC_TYPE *Qxold, DANU_CDEV NUMERIC_TYPE *Qyold,
 	DANU_CDEV NUMERIC_TYPE *Manningsn, DANU_CDEV int *ChanMask,
@@ -203,12 +240,12 @@ DANU_FN NUMERIC_TYPE danu_acc_qy(int i, int j, DANU_CDEV DanuAccParams &P,
 		if (!P.routing || fabs(Sf)<P.RouteSfThresh)
 		{
     		// q-centred scheme
-			Q=((P.theta*q0+C(0.5)*(1-P.theta)*(qup+qdown))-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(pow(hflow,(C(10.0)/C(3.0)))))*P.dx;
+			Q=((P.theta*q0+C(0.5)*(1-P.theta)*(qup+qdown))-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(DANU_POW(hflow,(C(10.0)/C(3.0)))))*P.dx;
 
 			//Correction for situations where centred scheme introduces mass errors
 			if (Q*dh < C(0.0)){
 				//Semi-implicit scheme of Bates et al (2010)
-				Q=(q0-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(pow(hflow,(C(10.0)/C(3.0)))))*P.dx;
+				Q=(q0-(g*dt*hflow*Sf))/(1+g*dt*hflow*fn*fn*fabs(qvect)/(DANU_POW(hflow,(C(10.0)/C(3.0)))))*P.dx;
 			}
 		}
 		else Q=C(0.0);
@@ -228,7 +265,7 @@ DANU_FN NUMERIC_TYPE danu_acc_qy(int i, int j, DANU_CDEV DanuAccParams &P,
 }
 
 // UpdateH, non-porous branch, one cell: depth change from the four face flows.
-DANU_FN void danu_update_h_cell(int i, int j, DANU_CDEV DanuAccParams &P,
+DANU_FN void danu_update_h_cell(int i, int j, DANU_PARAMS P,
 	DANU_CDEV NUMERIC_TYPE *Qx, DANU_CDEV NUMERIC_TYPE *Qy,
 	DANU_CDEV int *ChanMask, DANU_DEV NUMERIC_TYPE *H)
 {

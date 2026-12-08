@@ -131,7 +131,7 @@ DanuAccBackend *danu_make_acc_backend(States *S, Pars *Par, Solver *Sol, Arrays 
 {
 	const char *env = getenv("DANU_ACC_BACKEND");
 	bool want_cpuloop = env && strcmp(env, "cpuloop") == 0;
-	bool want_gpu = S->cuda == ON;
+	bool want_gpu = S->cuda == ON || (env && strcmp(env, "opencl") == 0);
 	if (!want_cpuloop && !want_gpu) return NULL;
 	const char *why = danu_acc_backend_unsupported(S, Par, Arr);
 	if (why)
@@ -141,12 +141,24 @@ DanuAccBackend *danu_make_acc_backend(States *S, Pars *Par, Solver *Sol, Arrays 
 		return NULL;
 	}
 	if (want_cpuloop) return new CpuLoopBackend(Par, Arr);
+	bool opencl_first = env && strcmp(env, "opencl") == 0;
+	DanuAccBackend *b = NULL;
+	(void)Sol; (void)verbose; (void)opencl_first;
+#ifdef OPENCL_ENABLED
+	if (opencl_first) b = danu_make_opencl_acc_backend(S, Par, Sol, Arr, verbose);
+	if (b) return b;
+#endif
 #ifdef METAL_ENABLED
-	DanuAccBackend *m = danu_make_metal_acc_backend(S, Par, Sol, Arr, verbose);
-	if (m) return m;
-	printf("\nDanu: no Metal GPU available; using the CPU ACC solver\n\n");
+	b = danu_make_metal_acc_backend(S, Par, Sol, Arr, verbose);
+	if (b) return b;
+#endif
+#ifdef OPENCL_ENABLED
+	if (!opencl_first) b = danu_make_opencl_acc_backend(S, Par, Sol, Arr, verbose);
+	if (b) return b;
+#endif
+#if defined(METAL_ENABLED) || defined(OPENCL_ENABLED)
+	printf("\nDanu: no usable GPU for ACC; using the CPU solver\n\n");
 #else
-	(void)Sol; (void)verbose;
 	printf("\nDanu: this build has no GPU back end for ACC; using the CPU solver\n\n");
 #endif
 	return NULL;
