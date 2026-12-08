@@ -27,6 +27,23 @@ stock 8.3 itself differs by up to about 1 m between its single- and
 double-precision builds, so GPU results are always compared with the
 single-precision CPU build.
 
+## GPU back ends for ACC
+
+`cuda` in the .par file (or `-cuda`) runs ACC's dense loops on the GPU: Metal
+on Apple Silicon, else OpenCL. `DANU_ACC_BACKEND=opencl` asks for OpenCL first
+(and needs no `cuda` keyword); `DANU_OPENCL_DEVICE=n` picks the n-th OpenCL
+device. Boundaries, point sources, rain, mass balance and output stay on the
+stock CPU code, on the same arrays.
+
+ACC moves with the last bit of `pow(hflow, 10/3)`, and each C library and GPU
+driver rounds `powf` a little differently, so stock 8.3 itself gives different
+ACC results on Linux, macOS and Windows. Danu's CPU and OpenCL builds use one
+`powf` (`source/gpu/danu_powf.h`: Arm optimized-routines' algorithm, which is
+glibc's, checked equal to glibc for every input ACC can give it). On Linux
+this is bit-identical to stock 8.3; on Windows the CPU build now gives the
+Linux answer, and an OpenCL GPU with doubles gives the CPU's answer bit for
+bit. The macOS build keeps Apple's `powf`, which the Metal GPU matches.
+
 ## Known issues inherited from 8.3
 
 - The CPU FV2 solver collapses its time step on the hump cases (T01: 2.7

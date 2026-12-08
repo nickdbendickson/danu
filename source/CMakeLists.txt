@@ -236,3 +236,36 @@ if (APPLE)
 		target_link_libraries(lisflood PRIVATE ${METAL_LIBRARY})
 	endif()
 endif()
+
+# Danu: OpenCL GPU back end for the ACC solver (2026-12-08), for Intel Arc /
+# Iris, AMD, NVIDIA and any OpenCL 1.2 device; off with -DDANU_OPENCL=OFF.
+# The kernel source (gpu/danu_powf.h, gpu/acc_kernels.h and
+# opencl/acc/opencl_acc_kernels.cl)
+# is embedded in the executable and compiled for the device at start-up.
+option(DANU_OPENCL "Build the OpenCL back end for ACC when OpenCL is found" ON)
+if (DANU_OPENCL)
+	find_package(OpenCL)
+	if (OpenCL_FOUND)
+		set(DANU_CL_SRC_H ${CMAKE_BINARY_DIR}/opencl_acc_source.h)
+		add_custom_command(
+			OUTPUT ${DANU_CL_SRC_H}
+			COMMAND ${CMAKE_COMMAND}
+				-DOUT=${DANU_CL_SRC_H}
+				-DPOWF=${CMAKE_CURRENT_SOURCE_DIR}/gpu/danu_powf.h
+				-DHEADER=${CMAKE_CURRENT_SOURCE_DIR}/gpu/acc_kernels.h
+				-DKERNELS=${CMAKE_CURRENT_SOURCE_DIR}/opencl/acc/opencl_acc_kernels.cl
+				-P ${CMAKE_CURRENT_SOURCE_DIR}/opencl/embed_source.cmake
+			DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gpu/acc_kernels.h
+				${CMAKE_CURRENT_SOURCE_DIR}/gpu/danu_powf.h
+				${CMAKE_CURRENT_SOURCE_DIR}/opencl/acc/opencl_acc_kernels.cl
+				${CMAKE_CURRENT_SOURCE_DIR}/opencl/embed_source.cmake
+			COMMENT "Embedding the OpenCL ACC kernels")
+		target_sources(lisflood PRIVATE opencl/acc/opencl_acc_backend.cpp ${DANU_CL_SRC_H})
+		target_include_directories(lisflood PRIVATE ${CMAKE_BINARY_DIR})
+		target_link_libraries(lisflood PRIVATE OpenCL::OpenCL)
+		target_compile_definitions(lisflood PRIVATE OPENCL_ENABLED)
+		message(STATUS "Danu: building the OpenCL back end for ACC")
+	else()
+		message(STATUS "Danu: OpenCL not found; building without the OpenCL back end")
+	endif()
+endif()
