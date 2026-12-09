@@ -31,8 +31,8 @@ public:
 	virtual const char *name() const = 0;
 	// a zeroed buffer of the given size for slot id; the host reaches it
 	// through ptr(id) between host_begin() and host_end()
-	virtual bool alloc(int id, size_t bytes) = 0;
-	virtual void *ptr(int id) = 0;
+	virtual bool alloc(int slot, size_t bytes) = 0;
+	virtual void *ptr(int slot) = 0;
 	// queue the kernel P.kid of scheme P.scheme over gx * gy threads; u, a,
 	// b and out name the buffers bound to the U, A, B and OUT arguments
 	virtual void run(const DswParams &P, int gx, int gy, int u, int a, int b, int out) = 0;
@@ -40,8 +40,8 @@ public:
 	virtual void host_begin() = 0;
 	virtual void host_end() = 0;
 	// small blocking transfers outside host_begin/host_end
-	virtual void read(int id, void *dst, size_t bytes) = 0;
-	virtual void write(int id, const void *src, size_t bytes) = 0;
+	virtual void read(int slot, void *dst, size_t bytes) = 0;
+	virtual void write(int slot, const void *src, size_t bytes) = 0;
 };
 
 Device *make_cpu_device(int verbose);
