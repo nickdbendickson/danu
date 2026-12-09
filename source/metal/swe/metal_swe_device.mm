@@ -7,6 +7,7 @@
 #import <Metal/Metal.h>
 #include "../../gpu/swe/swe_device.h"
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -97,17 +98,17 @@ public:
 	bool usable() const { return ok; }
 	const char *name() const { return devname.c_str(); }
 
-	bool alloc(int id, size_t n)
+	bool alloc(int slot, size_t n)
 	{
 		flush();
 		id<MTLBuffer> b = [device newBufferWithLength:(n > 0 ? n : 16) options:MTLResourceStorageModeShared];
 		if (!b) return false;
 		memset([b contents], 0, [b length]);
-		buf[id] = b;
+		buf[slot] = b;
 		return true;
 	}
 
-	void *ptr(int id) { return [buf[id] contents]; }
+	void *ptr(int slot) { return [buf[slot] contents]; }
 
 	void run(const DswParams &P, int gx, int gy, int u, int a, int b, int out)
 	{
@@ -135,8 +136,8 @@ public:
 
 	void host_begin() { flush(); }
 	void host_end() {}
-	void read(int id, void *dst, size_t n) { flush(); memcpy(dst, [buf[id] contents], n); }
-	void write(int id, const void *src, size_t n) { flush(); memcpy([buf[id] contents], src, n); }
+	void read(int slot, void *dst, size_t n) { flush(); memcpy(dst, [buf[slot] contents], n); }
+	void write(int slot, const void *src, size_t n) { flush(); memcpy([buf[slot] contents], src, n); }
 };
 
 } // namespace
