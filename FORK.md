@@ -11,7 +11,8 @@ release unchanged, so `git diff <first commit>` shows every change made here.
 Same answers as LISFLOOD-FP 8.3, faster:
 
 - GPU back ends on hardware 8.3 does not cover: Apple Metal for ACC, FV2 and
-  DG2 (8.3 has Metal FV1 only), and OpenCL for Intel and AMD GPUs.
+  DG2 (8.3 has Metal FV1 only), and OpenCL for Intel and AMD GPUs. Done so
+  far: ACC, FV2 and DG2 (Metal, OpenCL).
 - CPU speedups for the existing solvers.
 
 The numerical methods do not change. A change is accepted only when LF's own
@@ -44,11 +45,38 @@ this is bit-identical to stock 8.3; on Windows the CPU build now gives the
 Linux answer, and an OpenCL GPU with doubles gives the CPU's answer bit for
 bit. The macOS build keeps Apple's `powf`, which the Metal GPU matches.
 
+## FV2 and DG2 on GPUs (and a working CPU FV2)
+
+8.3 runs FV2 and DG2 on NVIDIA GPUs only (CUDA). Danu ports those CUDA solvers once, as
+kernel bodies that compile as C++, Metal and OpenCL (`source/gpu/swe/`), with
+the host side of `cuda/fv2/cuda_fv2_simulate.cu` and
+`cuda/dg2/cuda_dg2_simulate.cu` step for step: same inputs,
+same kernel order, same `.mass`, stage, snapshot and `.max` output.
+
+- `fv2` or `dg2` with `cuda` in the .par file (or `-cuda`) runs on Metal on Apple
+  Silicon, else on OpenCL (`DANU_OPENCL_DEVICE=n` picks the device).
+- `DANU_SWE_BACKEND=cpu|opencl|metal` picks a device without the `cuda`
+  keyword; `cpu` runs the same kernels in OpenMP loops.
+- Without either, FV2 and DG2 run on 8.3's own CPU solvers (see Known issues).
+- Not yet on these devices: rainfall and checkpointing (the run falls back to
+  8.3's CPU solver and says so). GPUs need the single-precision build.
+
+Check: `GPU=danu tests/quick_test.sh build/lisflood` compares the step counts
+with 8.3's verified CUDA runs (A100). The Danu CPU device takes exactly those
+counts for FV2 (fv1 10000, T01 5327, T03 798, T031 219) and DG2 within 1 %
+(T01 5327, T03 909 against 912, T031 219), and OpenCL (PoCL) gives the CPU
+device's output bit for bit, `.mass` included. One deliberate difference in
+DG2: the slope limiter reads the neighbours' slopes from a copy taken before
+the limiter runs, where the CUDA kernel reads them while other threads are
+rewriting them (a race), so Danu's DG2 is repeatable on every device.
+
 ## Known issues inherited from 8.3
 
 - The CPU FV2 solver collapses its time step on the hump cases (T01: 2.7
-  million steps against about 5,300 for CUDA FV2) and stalls on T05. CPU DG2
-  takes the same number of steps as the GPU.
+  million steps against about 5,300 for CUDA FV2) and stalls on T05; use
+  `DANU_SWE_BACKEND=cpu` for FV2 on the CPU. 8.3's CPU DG2 runs, but its step
+  counts differ from CUDA's (T031 402 against 219); `DANU_SWE_BACKEND=cpu`
+  gives CUDA's.
 - Case T030 (dynamic rain) needs a build with NetCDF on.
 
 ## Modified files

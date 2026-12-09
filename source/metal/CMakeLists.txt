@@ -1,4 +1,4 @@
-# Metal GPU back ends: FV1 (LF 8.3) and the ACC dense loops (Danu)
+# Metal GPU back ends: FV1 (LF 8.3), the ACC dense loops, FV2 and DG2 (Danu)
 # Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08.
 
 find_library(METAL_FRAMEWORK Metal)
@@ -32,12 +32,32 @@ if(METAL_FRAMEWORK AND FOUNDATION_FRAMEWORK)
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/acc/metal_acc_kernels.metal
                 ${CMAKE_SOURCE_DIR}/gpu/acc_kernels.h
         COMMENT "Compiling Metal ACC kernels")
-    add_custom_target(metal_shaders DEPENDS ${METALLIB} ${METALLIB_ACC})
+    # Danu: the shallow-water kernels (FV2, DG2) on the shared bodies in
+    # gpu/swe (2026-12-08)
+    set(METALLIB_SWE ${CMAKE_BINARY_DIR}/metal_swe_kernels.metallib)
+    add_custom_command(
+        OUTPUT ${METALLIB_SWE}
+        COMMAND xcrun -sdk macosx metal -fno-fast-math
+                -I ${CMAKE_SOURCE_DIR}/gpu
+                -c ${CMAKE_CURRENT_SOURCE_DIR}/swe/metal_swe_kernels.metal
+                -o ${CMAKE_BINARY_DIR}/metal_swe_kernels.air
+        COMMAND xcrun -sdk macosx metallib ${CMAKE_BINARY_DIR}/metal_swe_kernels.air
+                -o ${METALLIB_SWE}
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/swe/metal_swe_kernels.metal
+                ${CMAKE_SOURCE_DIR}/gpu/swe/swe_common.h
+                ${CMAKE_SOURCE_DIR}/gpu/swe/fv2_kernels.h
+                ${CMAKE_SOURCE_DIR}/gpu/swe/fv2_dispatch.h
+                ${CMAKE_SOURCE_DIR}/gpu/swe/swe_shared.h
+                ${CMAKE_SOURCE_DIR}/gpu/swe/dg2_kernels.h
+                ${CMAKE_SOURCE_DIR}/gpu/swe/dg2_dispatch.h
+        COMMENT "Compiling Metal shallow-water kernels")
+    add_custom_target(metal_shaders DEPENDS ${METALLIB} ${METALLIB_ACC} ${METALLIB_SWE})
 
     add_library(lisflood-metal STATIC
         ${CMAKE_CURRENT_SOURCE_DIR}/metal_integrate.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/fv1/metal_fv1_simulate.mm
-        ${CMAKE_CURRENT_SOURCE_DIR}/acc/metal_acc_backend.mm)
+        ${CMAKE_CURRENT_SOURCE_DIR}/acc/metal_acc_backend.mm
+        ${CMAKE_CURRENT_SOURCE_DIR}/swe/metal_swe_device.mm)
     add_dependencies(lisflood-metal metal_shaders)
     target_include_directories(lisflood-metal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR})
     target_link_libraries(lisflood-metal PUBLIC ${METAL_FRAMEWORK} ${FOUNDATION_FRAMEWORK} lisflood-base)
