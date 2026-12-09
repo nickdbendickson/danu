@@ -1,8 +1,11 @@
 #!/bin/sh
+# Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: GPU=danu checks
+# Danu FV2 and DG2 on Metal / OpenCL against the CUDA step counts.
 # Quick check of a fresh LISFLOOD-FP 8.3 build: a few minutes on one GPU.
 #
 #   tests/quick_test.sh build/lisflood          # NVIDIA GPU (CUDA): FV1, FV2, DG2, ACC
 #   GPU=metal tests/quick_test.sh build/lisflood   # Apple GPU (Metal): FV1
+#   GPU=danu tests/quick_test.sh build/lisflood    # Danu FV2, DG2 (Metal / OpenCL)
 #
 # Prints the version banner, runs four small test cases that come with
 # LISFLOOD-FP (fv1, T01, T03, T031) with every solver of the back end, and
@@ -11,12 +14,18 @@
 # different GPU model may differ by a few steps in single precision.
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN=$1; GPU=${GPU:-cuda}
-[ -x "$BIN" ] || { sed -n '2,12p' "$0"; exit 2; }
+[ -x "$BIN" ] || { sed -n '4,15p' "$0"; exit 2; }
 "$BIN" -version | grep 'LISFLOOD-FP'
 
 if [ "$GPU" = metal ]; then
   SOLVERS=fv1; GPU_USED="Metal: Using GPU"
   EXPECT="fv1_fv1=10000 T01_fv1=3517 T03_fv1=532 T031_fv1=206"
+elif [ "$GPU" = danu ]; then
+  # Danu: FV2 and DG2 on the Danu devices (Metal on a Mac, else OpenCL;
+  # with DANU_SWE_BACKEND=cpu the CPU), against the CUDA A100 step counts
+  SOLVERS=fv2,dg2; GPU_USED="Danu [FD][VG]2 on"
+  EXPECT="fv1_fv2=10000 T01_fv2=5327 T03_fv2=798 T031_fv2=219
+          T01_dg2=5327 T03_dg2=912 T031_dg2=219"
 else
   SOLVERS=all; GPU_USED="Using CUDA device"
   EXPECT="fv1_fv1=10000 fv1_fv2=10000 fv1_acc=10000
@@ -24,8 +33,9 @@ else
           T03_fv1=531 T03_fv2=798 T03_dg2=912 T03_acc=4929
           T031_fv1=211 T031_fv2=219 T031_dg2=219 T031_acc=200"
 fi
-WORK=${WORK:-$PWD/quick_test_work}; export WORK GPU
-"$HERE/run_suite.sh" "$BIN" Q "$SOLVERS" fv1,T01,T03,T031 > "$WORK.log" 2>&1
+WORK=${WORK:-$PWD/quick_test_work}; export WORK
+RUN_GPU=$GPU; [ "$GPU" = danu ] && RUN_GPU=cuda
+GPU=$RUN_GPU "$HERE/run_suite.sh" "$BIN" Q "$SOLVERS" fv1,T01,T03,T031 > "$WORK.log" 2>&1
 
 fail=0
 for e in $EXPECT; do
@@ -34,7 +44,7 @@ for e in $EXPECT; do
   rc=$(awk -v k="$key" '$2"_"$3==k {print $5}' "$WORK.log")
   ok=$(awk -v g="$got" -v w="$want" 'BEGIN{print (g!="" && g!="-" && (g-w)^2 <= (0.01*w)^2) ? "ok" : "FAIL"}')
   [ "$rc" = "rc=0" ] || ok=FAIL
-  grep -q "$GPU_USED" "$WORK/out/${key}_Q/run.log" 2>/dev/null || ok="FAIL (GPU not used)"
+  grep -Eq "$GPU_USED" "$WORK/out/${key}_Q/run.log" 2>/dev/null || ok="FAIL (GPU not used)"
   [ "$ok" = ok ] || fail=1
   printf "  %-8s %-4s steps %8s  (verified %s)  %s\n" "${key%_*}" "${key#*_}" "${got:--}" "$want" "$ok"
 done
