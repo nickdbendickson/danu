@@ -22,13 +22,13 @@ public:
 	CpuDevice(int v) : verbose(v) { for (int k = 0; k < B_COUNT; k++) buf[k] = NULL; }
 	~CpuDevice() { for (int k = 0; k < B_COUNT; k++) free(buf[k]); }
 	const char *name() const { return "CPU"; }
-	bool alloc(int id, size_t bytes)
+	bool alloc(int slot, size_t bytes)
 	{
-		free(buf[id]);
-		buf[id] = calloc(bytes > 0 ? bytes : 1, 1);
-		return buf[id] != NULL;
+		free(buf[slot]);
+		buf[slot] = calloc(bytes > 0 ? bytes : 1, 1);
+		return buf[slot] != NULL;
 	}
-	void *ptr(int id) { return buf[id]; }
+	void *ptr(int slot) { return buf[slot]; }
 	void run(const DswParams &P, int gx, int gy, int u, int a, int b, int out)
 	{
 		typedef NUMERIC_TYPE R;
@@ -71,8 +71,8 @@ public:
 	}
 	void host_begin() {}
 	void host_end() {}
-	void read(int id, void *dst, size_t bytes) { memcpy(dst, buf[id], bytes); }
-	void write(int id, const void *src, size_t bytes) { memcpy(buf[id], src, bytes); }
+	void read(int slot, void *dst, size_t bytes) { memcpy(dst, buf[slot], bytes); }
+	void write(int slot, const void *src, size_t bytes) { memcpy(buf[slot], src, bytes); }
 };
 
 } // namespace
