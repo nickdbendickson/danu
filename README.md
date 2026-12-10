@@ -1,4 +1,9 @@
-# LISFLOOD-FP 8.3: faster flood simulation on NVIDIA GPUs and an Apple Metal back end for FV1
+# Danu (LISFLOOD-FP 8.3 fork)
+
+Danu starts from **LISFLOOD-FP 8.3** and adds OpenCL / Metal GPU paths for ACC,
+FV2 and DG2. See [`FORK.md`](FORK.md) for Danu-specific goals, devices, and
+known issues. The rest of this file is the upstream 8.3 README, adjusted where
+this repository differs (no `paper/` tree; clearer GPU fallback notes).
 
 LISFLOOD-FP 8.2 with faster, reproducible CUDA solvers and a new GPU back end
 for Apple computers (Metal, FV1 solver). The numerical method of 8.2 is
@@ -8,22 +13,27 @@ unchanged.
 
 ```
 README.md                    this file
+FORK.md                      Danu fork notes (devices, tests, known issues)
 LICENSE                      GNU General Public License v3.0
 source/                      the complete source, ready to compile
+unused/                      quarantined sources not built by CMake
 lisflood-8.2-to-8.3.patch    the same changes as one patch to the official 8.2
 config.float.cmake           build settings: single precision, as the GPU solvers use
 tests/                       LISFLOOD-FP's own test cases: quick check, full suite, 8.2-vs-8.3 comparison
-paper/                       the cases, numbers and figures of the paper
 ```
+
+This repo does **not** ship the upstream `paper/` cases, numbers and figures.
+Those materials are in the official LISFLOOD-FP 8.3 Zenodo deposit
+([10.5281/zenodo.13121119](https://doi.org/10.5281/zenodo.13121119)), not in
+Danu.
 
 `source/` is the official LISFLOOD-FP 8.2
 ([Zenodo 10.5281/zenodo.13121102](https://doi.org/10.5281/zenodo.13121102))
 without the files the CMake build does not use (Windows and Intel library
 bundles, the old makefiles, prebuilt binaries, manuals, test data and its git
-history), plus the 8.3 changes. To apply the changes to a full 8.2 instead, from
-its top folder: `patch -p1 -E --binary < lisflood-8.2-to-8.3.patch`. This folder
-is also a git repository whose two commits are the 8.2 source and the 8.3
-changes, so `git show` displays exactly what changed.
+history), plus the 8.3 changes and Danu edits. To apply the 8.3 changes to a
+full 8.2 instead, from its top folder:
+`patch -p1 -E --binary < lisflood-8.2-to-8.3.patch`.
 
 ## What changes
 
@@ -38,7 +48,7 @@ changes, so `git show` displays exactly what changed.
 | | `generateDG2DEM` and `generateDG2start` use an uninitialised NoData value | initialised as in `lisflood` | DG2 input tools |
 | | prints its internal version number, 8.1.0 | prints `LISFLOOD-FP 8.3` | start-up |
 
-What we checked (details in the paper):
+What upstream checked (details in the LISFLOOD-FP 8.3 paper / Zenodo deposit):
 
 - On the test cases that come with LISFLOOD-FP, wherever 8.2 runs, 8.3 writes
   the same output files, byte for byte, for FV1, FV2, DG2 and ACC (except the
@@ -55,7 +65,7 @@ What we checked (details in the paper):
   grid without NoData cells it is 72 % at 0.5 million cells and 85-89 % at 2 to
   8 million, and a few seconds on small grids.
 - The Metal FV1 solver takes the same time steps as the CPU solver on the three
-  cases of the paper and agrees with it to within single-precision rounding.
+  paper cases and agrees with it to within single-precision rounding.
 - The other GPU solvers of 8.2 (`acc_nugrid` and the adaptive MWDG2/HWFV1) are
   unchanged apart from the build fix, and were not tested.
 
@@ -127,14 +137,28 @@ tests/quick_test.sh build/lisflood
 ```
 
 on an NVIDIA GPU, or `GPU=metal tests/quick_test.sh build/lisflood` on a Mac,
-ends with `QUICK TEST PASSED`. See `tests/README.md` for the full suite and
-`paper/README.md` to reproduce the paper.
+ends with `QUICK TEST PASSED`. See `tests/README.md` for the full suite.
+To reproduce the upstream 8.3 paper cases, use the official Zenodo 8.3 deposit
+(this fork does not include `paper/`).
 
 ## Use
 
 As 8.2. Put `cuda` in the `.par` file, or pass `-cuda`, to run on the GPU; on a
 Mac `metal` / `-metal` means the same. On a Mac, FV1 runs on the Apple GPU and
 the other solvers on the CPU.
+
+### Danu GPU fallback (loud on purpose)
+
+When a Danu GPU path cannot run, the executable **prints why** and continues on
+LISFLOOD-FP's CPU solver (it does not stop). Watch for lines starting with
+`Danu FV2:` / `Danu DG2:` / `Danu ACC:`. Typical reasons:
+
+- rainfall or checkpointing on FV2/DG2 (not on the Danu devices yet)
+- no Metal/OpenCL device could start (`DANU_SWE_BACKEND` / `DANU_ACC_BACKEND`
+  may also force a device; see `FORK.md`)
+- OpenCL was not found at build time (`-DDANU_OPENCL=OFF` or missing SDK)
+
+Treat a silent run that never prints `Danu … on …` as a CPU run.
 
 ## Licence
 
