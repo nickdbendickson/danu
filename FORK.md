@@ -79,6 +79,13 @@ rewriting them (a race), so Danu's DG2 is repeatable on every device.
   gives CUDA's.
 - Case T030 (dynamic rain) needs a build with NetCDF on.
 
+## Quarantined sources
+
+`unused/` holds sources that are not built. Currently that is the orphaned
+CPU `dg2new` solver (never in CMake; call site was commented out upstream).
+`source/cuda/adaptive/` (MWDG2/HWFV1) stays in-tree: CMake links it into
+`lisflood` when CUDA is available, and `lisflood.cpp` still dispatches to it.
+
 ## Modified files
 
 Every file changed from 8.3 says so in a comment at its top, with the date,

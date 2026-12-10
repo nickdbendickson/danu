@@ -800,14 +800,6 @@ int main(int argc, char *argv[])
 	{
 		dg2::solve(Fnameptr, &Fps, Statesptr, Parptr, Solverptr, BCptr,
 				Stageptr, Arrptr, verbosemode);
-        //dg2new::DG2Solver solver(Fnameptr, &Fps, Statesptr, Parptr, Solverptr,
-        //        BCptr, Stageptr, Arrptr, verbosemode);
-        //solver.solve();
-
-        /*
-		dg2::solve(Fnameptr, &Fps, Statesptr, Parptr, Solverptr, BCptr,
-				Stageptr, Arrptr, verbosemode);
-        */
 	}
 	else
 	{
