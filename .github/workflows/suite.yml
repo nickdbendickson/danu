@@ -26,7 +26,8 @@ jobs:
           python3 tests/compare_suite.py work/out C1 F1 --md cmp.md
           cat cmp.md >> "$GITHUB_STEP_SUMMARY"
   macos-build:
-    runs-on: macos-14
+    # macos-14 retired (Nov 2026); jobs cancel with unsupported runner config.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - run: brew install libomp netcdf
