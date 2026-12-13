@@ -6,7 +6,7 @@
 #pragma once
 #include "swe_common.h"
 
-#define DSW_K_PS 1          // point sources, gx < nps (uses P.dt = previous dt)
+#define DSW_K_PS 1          // point sources, one thread (gx = 1; uses P.dt = previous dt)
 #define DSW_K_GHOST 2       // ghost cells of slot U, gx < max(xsz, ysz)
 #define DSW_K_FRICTION 3    // interior of slot U
 #define DSW_K_LIMIT 4       // interior of slot U, in place
@@ -65,33 +65,42 @@ DSW_FN int dsw_shared_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 	{
 		// update_point_sources of cuda_boundary.cu (as 8.3 has it, with FMIN
 		// for HFIX/HVAR), with the step's discharge added to this source's
-		// own running totals instead of an atomic sum
-		if (gy == 0 && gx < P.nps)
+		// own running totals instead of an atomic sum. One thread runs the
+		// sources in order, so two sources in one cell give the same answer
+		// on every device (8.3's threads race there).
+		if (gx == 0 && gy == 0)
 		{
-			int k = gx;
-			int idx = psidx[k];
-			NUMERIC_TYPE Hvalue = U[idx];
-			NUMERIC_TYPE discharge = C(0.0);
-			int t = pst[k];
-			if (t == DSW_HFIX2 || t == DSW_HVAR3)
+			for (int k = 0; k < P.nps; k++)
 			{
-				NUMERIC_TYPE Z = DEM[idx];
-				NUMERIC_TYPE H_new = DSW_FMIN(C(0.0), psv[k] - Z);
-				discharge = (H_new - Hvalue) * P.dx*P.dy / P.dt;
-				U[idx] = H_new;
+				int idx = psidx[k];
+				NUMERIC_TYPE Hvalue = U[idx];
+				NUMERIC_TYPE discharge = C(0.0);
+				int t = pst[k];
+				if (t == DSW_HFIX2 || t == DSW_HVAR3)
+				{
+					NUMERIC_TYPE Z = DEM[idx];
+					NUMERIC_TYPE H_new = DSW_FMIN(C(0.0), psv[k] - Z);
+					discharge = (H_new - Hvalue) * P.dx*P.dy / P.dt;
+					U[idx] = H_new;
+				}
+				else if (t == DSW_QFIX4 || t == DSW_QVAR5)
+				{
+					NUMERIC_TYPE q = psv[k];
+					U[idx] = Hvalue + q * P.dt / P.dx;
+					discharge = q * P.dx;
+				}
+				else
+				{
+					continue;
+				}
+				// the first adaptive step has dt = 0: no volume moved, and
+				// discharge may be infinite or NaN
+				if (P.dt > C(0.0))
+				{
+					if (discharge > C(0.0)) pscin[k] += discharge * P.dt;
+					else pscout[k] += -discharge * P.dt;
+				}
 			}
-			else if (t == DSW_QFIX4 || t == DSW_QVAR5)
-			{
-				NUMERIC_TYPE q = psv[k];
-				U[idx] = Hvalue + q * P.dt / P.dx;
-				discharge = q * P.dx;
-			}
-			else
-			{
-				return 1;
-			}
-			if (discharge > C(0.0)) pscin[k] += discharge * P.dt;
-			else pscout[k] += -discharge * P.dt;
 		}
 	}
 	else if (kid == DSW_K_DRAIN)
