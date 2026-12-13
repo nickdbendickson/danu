@@ -22,6 +22,7 @@ Tel: +44-117-928-9108, Fax: +44-117-928-7878
 #include "swe/fv1.h"
 #include "swe/dg2.h"
 #include "gpu/swe/swe_simulate.h"
+#include "gpu/danu_info.h"
 #ifdef CUDA
 	#include "cuda/acc/cuda_acc_simulate.cuh"													
 	#include "cuda/fv1/cuda_fv1_simulate.cuh"
@@ -290,6 +291,9 @@ int main(int argc, char *argv[])
 
 	// if user only wants to know the version then exit
 	for (i = 1; i < argc; i++) if (!strcmp(argv[i], "-version")) return(0);
+
+	// Danu: -devices lists the GPU devices and what Danu can do on each
+	for (i = 1; i < argc; i++) if (!strcmp(argv[i], "-devices")) return danu_print_devices();
 
 	for (i = 1; i < argc; i++) if (!strcmp(argv[i], "-compare_results"))
 	{
