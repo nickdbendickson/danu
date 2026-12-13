@@ -1,0 +1,63 @@
+#!/bin/sh
+# Danu: the checks that need no GPU (2026-12-12).
+#
+#   tests/check_backends.sh build/lisflood
+#
+# BIN must be the single-precision build (config.float.cmake) with OpenCL
+# found at build time and an OpenCL device installed (PoCL will do).
+#
+#  1. ACC on the CPU gives the bytes in tests/reference/linux_float_acc.md5
+#  2. ACC on the CPU reference back end (DANU_ACC_BACKEND=cpuloop) and on the
+#     OpenCL back end (DANU_ACC_BACKEND=opencl, and the cuda keyword) writes
+#     the same files as the stock CPU loops
+#  3. tests/quick_test.sh with GPU=danu passes on the Danu CPU and OpenCL
+#     devices, and both write the same files
+#
+# Needs a case directory it can write to: WORK (default ./check_work).
+HERE=$(cd "$(dirname "$0")" && pwd)
+BIN=$1
+[ -x "$BIN" ] || { sed -n '2,15p' "$0"; exit 2; }
+WORK=${WORK:-$PWD/check_work}; export WORK
+CASES=fv1,T01,T02,T03,T031
+fail=0
+mkdir -p "$WORK"
+
+# the reference is labelled LNX; GPU=none runs the stock CPU solver
+GPU=none "$HERE/run_suite.sh" "$BIN" LNX acc $CASES > "$WORK.log" 2>&1
+bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_acc.md5" 2>&1 | grep -v ': OK$' | wc -l)
+if [ "$bad" = 0 ]; then echo "ok    ACC CPU matches the reference checksums"
+else echo "FAIL  ACC CPU: $bad reference checksums differ"; fail=1; fi
+
+same() {  # label dir-label: files of every case equal to the LNX run, bar .mass
+  d=0
+  for c in $(echo "$CASES" | tr , ' '); do
+    for f in $(cd "$WORK/out/${c}_acc_LNX" && ls | grep -v -E '\.mass$|^run\.(par|log)$'); do
+      cmp -s "$WORK/out/${c}_acc_LNX/$f" "$WORK/out/${c}_acc_$1/$f" || { echo "      $c: $f differs"; d=1; }
+    done
+  done
+  [ $d = 0 ] && echo "ok    ACC $2 matches the CPU" || { echo "FAIL  ACC $2 differs from the CPU"; fail=1; }
+}
+DANU_ACC_BACKEND=cpuloop GPU=none "$HERE/run_suite.sh" "$BIN" CL acc $CASES >> "$WORK.log" 2>&1
+same CL "CPU reference back end"
+DANU_ACC_BACKEND=opencl GPU=none "$HERE/run_suite.sh" "$BIN" OC acc $CASES >> "$WORK.log" 2>&1
+same OC "OpenCL back end"
+GPU=cuda "$HERE/run_suite.sh" "$BIN" CK acc $CASES >> "$WORK.log" 2>&1
+same CK "OpenCL back end (cuda keyword)"
+grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_CK/run.log" || { echo "FAIL  the cuda keyword did not reach OpenCL"; fail=1; }
+
+for dev in cpu opencl; do
+  if GPU=danu DANU_SWE_BACKEND=$dev WORK="$WORK/q_$dev" "$HERE/quick_test.sh" "$BIN" > "$WORK/q_$dev.txt" 2>&1
+  then echo "ok    quick_test on the Danu $dev device"
+  else echo "FAIL  quick_test on the Danu $dev device"; cat "$WORK/q_$dev.txt"; fail=1; fi
+done
+d=0
+for r in "$WORK"/q_cpu/out/*_Q; do
+  n=$(basename "$r")
+  for f in $(ls "$r" | grep -v -E '^run\.(par|log)$'); do
+    cmp -s "$r/$f" "$WORK/q_opencl/out/$n/$f" || { echo "      $n: $f differs"; d=1; }
+  done
+done
+[ $d = 0 ] && echo "ok    FV2 and DG2: OpenCL device matches the CPU device" || { echo "FAIL  FV2/DG2 devices differ"; fail=1; }
+
+[ $fail = 0 ] && echo "ALL CHECKS PASSED" || echo "CHECKS FAILED: see $WORK.log"
+exit $fail
