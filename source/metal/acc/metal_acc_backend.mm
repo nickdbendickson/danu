@@ -17,6 +17,18 @@
 
 namespace {
 
+// A failed GPU command leaves the arrays half updated: stop rather than go on.
+static void danu_metal_wait(id<MTLCommandBuffer> cb)
+{
+	[cb waitUntilCompleted];
+	if (cb.status == MTLCommandBufferStatusError)
+	{
+		printf("\nDanu: a Metal command failed (%s); results are not reliable\n",
+			cb.error ? [[cb.error localizedDescription] UTF8String] : "unknown error");
+		exit(1);
+	}
+}
+
 struct MaximaArgs { float t, Tstep, DepthThresh, nullval; int n; };
 
 static const uint32_t kSegLen = 256;
@@ -94,7 +106,7 @@ class MetalAccBackend : public DanuAccBackend
 		[enc dispatchThreads:grid threadsPerThreadgroup:MTLSizeMake(w, h, 1)];
 		[enc endEncoding];
 		[cb commit];
-		[cb waitUntilCompleted];
+		danu_metal_wait(cb);
 	}
 
 	void encode(id<MTLComputeCommandEncoder> enc, id<MTLComputePipelineState> ps, MTLSize grid)
@@ -222,7 +234,7 @@ public:
 		encode(e, psDry, MTLSizeMake(Par->xsz, Par->ysz, 1));
 		[e endEncoding];
 		[cb commit];
-		[cb waitUntilCompleted];
+		danu_metal_wait(cb);
 	}
 
 	void update_h(const DanuAccParams &P, int defer)
@@ -234,7 +246,7 @@ public:
 		encode_update_h(e);
 		[e endEncoding];
 		[cb commit];
-		[cb waitUntilCompleted];
+		danu_metal_wait(cb);
 	}
 
 	void encode_update_h(id<MTLComputeCommandEncoder> e)
@@ -308,7 +320,7 @@ public:
 		encode(e, psMax, MTLSizeMake(nseg, Par->ysz, 1));
 		[e endEncoding];
 		[cb commit];
-		[cb waitUntilCompleted];
+		danu_metal_wait(cb);
 		max_ready = true;
 	}
 

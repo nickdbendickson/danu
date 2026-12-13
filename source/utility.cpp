@@ -1,5 +1,6 @@
 // Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: MinGW uses
-// _mm_malloc/_mm_free; memory_free frees instead of leaking.
+// _mm_malloc/_mm_free; memory_free frees instead of leaking and the sized
+// memory_free subtracts from the total (2026-12-12).
 #include "utility.h"
 
 static long total_allocated = 0;
@@ -93,7 +94,7 @@ void memory_free(void** memory)
 void memory_free(void** memory, size_t size)
 {
 	memory_free(memory);
-	total_allocated += size;
+	total_allocated -= size;
 }
 
 

@@ -31,7 +31,8 @@ single-precision CPU build.
 ## GPU back ends for ACC
 
 `cuda` in the .par file (or `-cuda`) runs ACC's dense loops on the GPU: Metal
-on Apple Silicon, else OpenCL. `DANU_ACC_BACKEND=opencl` asks for OpenCL first
+on Apple Silicon, else OpenCL (a build without CUDA, Metal or OpenCL stops with
+"not compiled with CUDA support"). `DANU_ACC_BACKEND=opencl` asks for OpenCL first
 (and needs no `cuda` keyword); `DANU_OPENCL_DEVICE=n` picks the n-th OpenCL
 device. Boundaries, point sources, rain, mass balance and output stay on the
 stock CPU code, on the same arrays.
@@ -70,8 +71,33 @@ DG2: the slope limiter reads the neighbours' slopes from a copy taken before
 the limiter runs, where the CUDA kernel reads them while other threads are
 rewriting them (a race), so Danu's DG2 is repeatable on every device.
 
+## Limits of the GPU back ends
+
+- Discrete GPUs: the OpenCL back ends keep their arrays in host memory behind
+  `CL_MEM_USE_HOST_PTR` buffers and map them to the CPU every ACC time step
+  (and every output interval for FV2 and DG2). On integrated GPUs (Intel,
+  AMD APUs) and CPU devices mapping is free; on a discrete card it copies
+  every array twice a step, which can cost more than the GPU saves. Metal
+  (Apple Silicon) shares memory and has no such cost.
+- ACC on a GPU covers the plain solver only (no sub-grid channels, porosity,
+  weirs, 1D channels, lat-long grids or Roe); otherwise the run says so and
+  uses the CPU solver. FV2 and DG2 on a Danu device, like 8.3's CUDA ones,
+  do not check for options they do not implement (for example channels,
+  weirs, infiltration, evaporation).
+- FV2 and DG2 devices read the DEM a second time, after `LoadDEM`.
+- Point sources run in one thread, in file order, on every device (8.3's
+  CUDA threads race when two sources share a cell).
+- Path length: `dirroot` plus `resroot` must stay under about 250 characters;
+  8.3's start-up code formats several file names into 255-byte buffers.
+
 ## Known issues inherited from 8.3
 
+- HFIX and HVAR point sources set the cell depth to `min(0, level - DEM)`
+  (`FMIN`, where `FMAX` is meant) in FV1 (CPU and CUDA), FV2 and DG2, so they
+  never put water into the cell. The CPU ACC solver handles them correctly. Danu keeps the
+  8.3 behaviour in FV2 and DG2 so that results match CUDA; HFIX and HVAR
+  *boundaries* (`H_outside`) use `FMAX` and are fine. Use QFIX/QVAR sources
+  with these solvers.
 - The CPU FV2 solver collapses its time step on the hump cases (T01: 2.7
   million steps against about 5,300 for CUDA FV2) and stalls on T05; use
   `DANU_SWE_BACKEND=cpu` for FV2 on the CPU. 8.3's CPU DG2 runs, but its step

@@ -1,7 +1,7 @@
 # Reference fingerprints
 
 `linux_float_acc.md5`: MD5 of every ACC output file (except `.mass`) of stock
-LISFLOOD-FP 8.3, single-precision build (`config.float.cmake`, NetCDF off),
+LISFLOOD-FP 8.3, single-precision build (`config.float.cmake`, NetCDF not needed for these cases),
 gcc 13 / glibc 2.39 on x86-64 Linux, for the cases that need no preparation
 (fv1, T01, T02, T03, T031), with run directories renamed `<case>_acc_LNX`.
 

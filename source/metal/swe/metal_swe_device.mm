@@ -15,6 +15,18 @@ namespace danu {
 namespace swe {
 namespace {
 
+// A failed GPU command leaves the buffers half updated: stop rather than go on.
+void danu_metal_wait(id<MTLCommandBuffer> cb)
+{
+	[cb waitUntilCompleted];
+	if (cb.status == MTLCommandBufferStatusError)
+	{
+		printf("\nDanu: a Metal command failed (%s); results are not reliable\n",
+			cb.error ? [[cb.error localizedDescription] UTF8String] : "unknown error");
+		exit(1);
+	}
+}
+
 class MetalDevice : public Device
 {
 	int verbose;
@@ -54,7 +66,7 @@ class MetalDevice : public Device
 		if (cb)
 		{
 			[cb commit];
-			[cb waitUntilCompleted];
+			danu_metal_wait(cb);
 			if (cb.status == MTLCommandBufferStatusError)
 			{
 				printf("Danu Metal: GPU error: %s\n", [[cb.error localizedDescription] UTF8String]);
