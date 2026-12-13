@@ -88,6 +88,7 @@ static inline double dsw_pow(double a, double b) { return pow(a, b); }
 // the schemes (DswParams.scheme): which entry point a device runs
 #define DSW_SCHEME_FV2 0
 #define DSW_SCHEME_DG2 1
+#define DSW_SCHEME_FV1 2
 
 // Everything a kernel reads besides the grids (cuda::geometry, pitch,
 // physical_params, solver_params and dt of the CUDA back end).
@@ -101,7 +102,7 @@ struct DswParams
 	int kid;                     // which kernel (dispatch)
 	int nps;                     // point sources
 	int drain;                   // drain_nodata on
-	int scheme;                  // DSW_SCHEME_FV2 or DSW_SCHEME_DG2
+	int scheme;                  // DSW_SCHEME_FV2, _DG2 or _FV1
 	NUMERIC_TYPE dx, dy, dt;
 	NUMERIC_TYPE g, manning;
 	NUMERIC_TYPE DepthThresh, SpeedThresh, cfl, max_dt, nodata_elevation;

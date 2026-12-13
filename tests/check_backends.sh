@@ -57,7 +57,7 @@ for r in "$WORK"/q_cpu/out/*_Q; do
     cmp -s "$r/$f" "$WORK/q_opencl/out/$n/$f" || { echo "      $n: $f differs"; d=1; }
   done
 done
-[ $d = 0 ] && echo "ok    FV2 and DG2: OpenCL device matches the CPU device" || { echo "FAIL  FV2/DG2 devices differ"; fail=1; }
+[ $d = 0 ] && echo "ok    FV1, FV2 and DG2: OpenCL device matches the CPU device" || { echo "FAIL  FV1/FV2/DG2 devices differ"; fail=1; }
 
 [ $fail = 0 ] && echo "ALL CHECKS PASSED" || echo "CHECKS FAILED: see $WORK.log"
 exit $fail

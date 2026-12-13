@@ -277,6 +277,7 @@ if (DANU_OPENCL)
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/danu_powf.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_common.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_kernels.h
+			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv1_kernels.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_dispatch.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_shared.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/dg2_kernels.h
@@ -290,6 +291,7 @@ if (DANU_OPENCL)
 				-DCOMMON=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_common.h
 				-DBODIES=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_kernels.h
 				-DBODIES2=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/dg2_kernels.h
+				-DBODIES3=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv1_kernels.h
 				-DSHARED=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_shared.h
 				-DDISPATCH=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_dispatch.h
 				-DDISPATCH2=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/dg2_dispatch.h

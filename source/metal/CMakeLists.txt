@@ -46,6 +46,7 @@ if(METAL_FRAMEWORK AND FOUNDATION_FRAMEWORK)
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/swe/metal_swe_kernels.metal
                 ${CMAKE_SOURCE_DIR}/gpu/swe/swe_common.h
                 ${CMAKE_SOURCE_DIR}/gpu/swe/fv2_kernels.h
+                ${CMAKE_SOURCE_DIR}/gpu/swe/fv1_kernels.h
                 ${CMAKE_SOURCE_DIR}/gpu/swe/fv2_dispatch.h
                 ${CMAKE_SOURCE_DIR}/gpu/swe/swe_shared.h
                 ${CMAKE_SOURCE_DIR}/gpu/swe/dg2_kernels.h
