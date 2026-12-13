@@ -224,7 +224,11 @@ class OpenClAccBackend : public DanuAccBackend
 
 public:
 	OpenClAccBackend(Pars *p, Arrays *a, int verb) : Par(p), Arr(a), verbose(verb), ok(true),
-		ctx(NULL), dev(NULL), q(NULL), prog(NULL), max_ready(false), pending(false), host_owned(false)
+		ctx(NULL), dev(NULL), q(NULL), prog(NULL),
+		kMax(NULL), kFx(NULL), kFy(NULL), kH(NULL), kQs(NULL), kMaxima(NULL), kDry(NULL),
+		bParams(NULL), bParamsQ(NULL), bSeg(NULL), bCount(NULL), bList(NULL), bDummy(NULL),
+		bDEM(NULL), bMask(NULL), bN(NULL),
+		max_ready(false), pending(false), host_owned(false)
 	{
 		if (!pick_device()) { ok = false; return; }
 		char nm[256] = {0};
@@ -424,7 +428,24 @@ public:
 		host_owned = false;
 	}
 
-	~OpenClAccBackend() { finish(); }
+	~OpenClAccBackend()
+	{
+		finish();
+		cl_kernel ks[7] = {kMax, kFx, kFy, kH, kQs, kMaxima, kDry};
+		for (int k = 0; k < 7; k++) if (ks[k]) clReleaseKernel(ks[k]);
+		// the inputs may share bDummy; release each handle once
+		cl_mem ms[9] = {bParams, bParamsQ, bSeg, bCount, bList, bDEM, bMask, bN, bDummy};
+		for (int k = 0; k < 9; k++)
+		{
+			if (!ms[k]) continue;
+			bool seen = false;
+			for (int j = 0; j < k; j++) if (ms[j] == ms[k]) seen = true;
+			if (!seen) clReleaseMemObject(ms[k]);
+		}
+		if (prog) clReleaseProgram(prog);
+		if (q) clReleaseCommandQueue(q);
+		if (ctx) clReleaseContext(ctx);
+	}
 
 	DanuAccParams pending_P;
 };
