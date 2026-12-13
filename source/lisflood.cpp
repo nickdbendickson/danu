@@ -461,10 +461,11 @@ int main(int argc, char *argv[])
 	}
 #endif
 
-	// Danu: FV2 / DG2 on a Danu device (GPU via the cuda keyword, or
+	// Danu: FV1 / FV2 / DG2 on a Danu device (GPU via the cuda keyword, or
 	// DANU_SWE_BACKEND=cpu|opencl|metal); otherwise LF's CPU solvers below
-	if ((Statesptr->fv2 == ON || Statesptr->dg2 == ON)
-			&& danu_swe_run(Statesptr->dg2 == ON, ParFp, SimStates, Params, ParSolver, verbosemode))
+	if ((Statesptr->fv1 == ON || Statesptr->fv2 == ON || Statesptr->dg2 == ON)
+			&& danu_swe_run(Statesptr->dg2 == ON ? DANU_SWE_DG2 : Statesptr->fv1 == ON ? DANU_SWE_FV1 : DANU_SWE_FV2,
+				ParFp, SimStates, Params, ParSolver, verbosemode))
 		return 0;
 
 	// Dammask needs to be read after LoadDEM and before SGC FEOL

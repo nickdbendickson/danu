@@ -1080,10 +1080,10 @@ void CheckParams(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Solver *Solv
 	}
 
 #if !defined(CUDA) && !defined(METAL_ENABLED)
-	// Danu: FV2 and DG2 with the cuda keyword run on a Danu device
+	// Danu: FV1, FV2 and DG2 with the cuda keyword run on a Danu device
 	// (gpu/swe/swe_simulate.cpp), and ACC on an OpenCL back end
 	// (gpu/acc_backend.cpp); each says so if no device can start
-	int danu_cuda_ok = (Statesptr->fv2 == ON || Statesptr->dg2 == ON);
+	int danu_cuda_ok = (Statesptr->fv1 == ON || Statesptr->fv2 == ON || Statesptr->dg2 == ON);
 #ifdef OPENCL_ENABLED
 	if (Statesptr->acceleration == ON) danu_cuda_ok = 1;
 #endif

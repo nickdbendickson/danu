@@ -4,6 +4,7 @@
 // kernel; (gx, gy) is the thread's position in the grid the host launched.
 #pragma once
 #include "fv2_kernels.h"
+#include "fv1_kernels.h"
 #include "swe_shared.h"
 
 
@@ -27,23 +28,38 @@ DSW_FN void dsw_fv2_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 	const int kid = P.kid;
 	const int interior = (gx < P.xsz && gy < P.ysz);
 	const int i = gx + 1, j = gy + 1;
+	const int fv1 = (P.scheme == DSW_SCHEME_FV1);
 	if (kid == DSW_K_FACE_X)
 	{
 		if (gx <= P.xsz && gy < P.ysz)
-			dsw_fv2_face_x(gx, gy + 1, P, DEM, Zx, U, bct, F, mfin, mfout);
+		{
+			if (fv1) dsw_fv1_face_x(gx, gy + 1, P, DEM, Zx, U, bct, F, mfin, mfout);
+			else dsw_fv2_face_x(gx, gy + 1, P, DEM, Zx, U, bct, F, mfin, mfout);
+		}
 	}
 	else if (kid == DSW_K_CELL_X)
 	{
-		if (interior) dsw_fv2_cell_x(i, j, P.kind, P, DEM, Zx, U, F, A, B, OUT);
+		if (interior)
+		{
+			if (fv1) dsw_fv1_cell_x(i, j, P, DEM, Zx, U, F, OUT);
+			else dsw_fv2_cell_x(i, j, P.kind, P, DEM, Zx, U, F, A, B, OUT);
+		}
 	}
 	else if (kid == DSW_K_FACE_Y)
 	{
 		if (gx < P.xsz && gy <= P.ysz)
-			dsw_fv2_face_y(gx + 1, gy, P, DEM, Zy, U, bct, F, mfin, mfout);
+		{
+			if (fv1) dsw_fv1_face_y(gx + 1, gy, P, DEM, Zy, U, bct, F, mfin, mfout);
+			else dsw_fv2_face_y(gx + 1, gy, P, DEM, Zy, U, bct, F, mfin, mfout);
+		}
 	}
 	else if (kid == DSW_K_CELL_Y)
 	{
-		if (interior) dsw_fv2_cell_y(i, j, P.kind, P, DEM, Zy, U, F, A, B, OUT);
+		if (interior)
+		{
+			if (fv1) dsw_fv1_cell_y(i, j, P, DEM, Zy, U, F, A, OUT);
+			else dsw_fv2_cell_y(i, j, P.kind, P, DEM, Zy, U, F, A, B, OUT);
+		}
 	}
 	else if (kid == DSW_K_FRICTION)
 	{
