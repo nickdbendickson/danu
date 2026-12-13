@@ -191,7 +191,7 @@ endif()
 # Danu: FV2 and DG2 on the shared-kernel devices (CPU, OpenCL, Metal; gpu/swe),
 # 2026-12-08. Without CUDA, LF's host-side CUDA output code (io, stats,
 # sample, ghostraster) is built for it.
-target_sources(lisflood PRIVATE gpu/swe/swe_simulate.cpp gpu/swe/swe_device_cpu.cpp)
+target_sources(lisflood PRIVATE gpu/swe/swe_simulate.cpp gpu/swe/swe_device_cpu.cpp gpu/danu_info.cpp)
 if (NOT CMAKE_CUDA_COMPILER)
 	target_sources(lisflood PRIVATE cuda/ghostraster.cpp cuda/io.cpp cuda/sample.cpp cuda/stats.cpp)
 endif()
