@@ -320,7 +320,7 @@ bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solve
 		int gx = xsz, gy = ysz;
 		switch (kid)
 		{
-		case DSW_K_PS: gx = nps; gy = 1; break;
+		case DSW_K_PS: gx = 1; gy = 1; break;
 		case DSW_K_GHOST: gx = gmax; gy = 1; break;
 		case DSW_K_FACE_X: gx = xsz + 1; break;
 		case DSW_K_FACE_Y: gy = ysz + 1; break;
