@@ -14,7 +14,7 @@
 # different GPU model may differ by a few steps in single precision.
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN=$1; GPU=${GPU:-cuda}
-[ -x "$BIN" ] || { sed -n '4,15p' "$0"; exit 2; }
+[ -x "$BIN" ] || { sed -n '4,14p' "$0"; exit 2; }
 "$BIN" -version | grep 'LISFLOOD-FP'
 
 if [ "$GPU" = metal ]; then
