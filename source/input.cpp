@@ -1,3 +1,4 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-12: time-series units read with a width limit.
 /*
 *****************************************************************************
 FILE INPUT
@@ -1870,7 +1871,7 @@ void LoadTimeSeries
 		{
 			continue;
 		}
-		sscanf(line_buffer, "%i%s", &ndata, units);
+		sscanf(line_buffer, "%i%79s", &ndata, units); // Danu: units is 80 bytes (2026-12-12)
 		break;
 	}
 	if (ndata == -1)

@@ -1,3 +1,27 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-12: gzip command built
+// without a fixed buffer or shell injection.
+// Danu: gzip a file whose name may be long or hold spaces and shell characters
+// (8.3 formatted the command into a 255-byte buffer).
+#include <string>
+#include <cstdlib>
+static inline void danu_gzip_file(const char* filename)
+{
+	std::string cmd = "gzip -9 -f ";
+#ifdef _WIN32
+	cmd += '"'; cmd += filename; cmd += '"';
+#else
+	cmd += '\'';
+	for (const char* c = filename; *c; c++)
+	{
+		if (*c == '\'') cmd += "'\\''";
+		else cmd += *c;
+	}
+	cmd += '\'';
+#endif
+	if (system(cmd.c_str()) != 0)
+		fprintf(stderr, "Warning: %s failed\n", cmd.c_str());
+}
+
 template<typename F>
 void lis::AsciiRaster::write
 (
@@ -111,7 +135,6 @@ void lis::Snapshot::write
 )
 {
 	char filename[800];
-	char tmp_sys_com[255];
 
 	snprintf(filename, 800*sizeof(char), "%s-%.4d%s", prefix, counter, suffix);
 
@@ -125,8 +148,7 @@ void lis::Snapshot::write
 	// check if we need to zip the file up
 	if (call_gzip == ON)
 	{
-		sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", filename);
-		system(tmp_sys_com);
+		danu_gzip_file(filename);
 	}
 }
 
