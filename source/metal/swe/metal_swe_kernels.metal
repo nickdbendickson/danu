@@ -1,7 +1,10 @@
 // Danu (GPL-3.0), 2026-12-08: the Metal entry points of the shallow-water
-// kernels; every FV2 and DG2 kernel is one body of gpu/swe/fv2_dispatch.h or
+// kernels; every FV1, FV2 and DG2 kernel is one body of gpu/swe/fv2_dispatch.h or
 // dg2_dispatch.h, picked by P.kid. Both take the same 28 buffers and the
-// parameters at buffer 28. Compiled with -fno-fast-math.
+// parameters at buffer 28. Compiled with -fno-fast-math, and with
+// contraction off so that a*b + c rounds twice, as on the CPU and in the
+// OpenCL kernels (FP_CONTRACT OFF); Metal fuses by default.
+#pragma METAL fp contract(off)
 #include <metal_stdlib>
 using namespace metal;
 #include "swe/fv2_dispatch.h"
