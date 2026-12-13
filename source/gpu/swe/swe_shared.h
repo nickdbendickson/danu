@@ -93,12 +93,19 @@ DSW_FN int dsw_shared_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 				{
 					continue;
 				}
-				// the first adaptive step has dt = 0: no volume moved, and
-				// discharge may be infinite or NaN
 				if (P.dt > C(0.0))
 				{
 					if (discharge > C(0.0)) pscin[k] += discharge * P.dt;
 					else pscout[k] += -discharge * P.dt;
+				}
+				else if (t == DSW_HFIX2 || t == DSW_HVAR3)
+				{
+					// The first adaptive step has dt = 0, so discharge is
+					// infinite or NaN (8.3 puts NaN in the totals), but the
+					// level was still set: count the volume it moved.
+					NUMERIC_TYPE vol = (U[idx] - Hvalue) * P.dx*P.dy;
+					if (vol > C(0.0)) pscin[k] += vol;
+					else pscout[k] += -vol;
 				}
 			}
 		}
