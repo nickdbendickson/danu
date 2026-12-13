@@ -51,14 +51,7 @@ public:
 	mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg); } while (0)
 		if (gy <= 1)
 		{
-			// one-dimensional kernels: point sources, ghosts, sums; the point
-			// sources run in order, as two sources may share a cell
-			if (P.kid == DSW_K_PS)
-			{
-				for (int x = 0; x < gx; x++)
-					DSW_CALL(x, 0);
-				return;
-			}
+			// one-dimensional kernels: point sources (one thread), ghosts, sums
 #pragma omp parallel for schedule(static) if (gx >= kParallelMin)
 			for (int x = 0; x < gx; x++)
 				DSW_CALL(x, 0);
