@@ -103,10 +103,14 @@ struct DswParams
 	int nps;                     // point sources
 	int drain;                   // drain_nodata on
 	int scheme;                  // DSW_SCHEME_FV2, _DG2 or _FV1
+	int rain_mode;               // 0 none, 1 a rain grid (NetCDF), 2 one uniform rate
+	int rain_xsz, rain_ysz;      // the rain grid, in tiles
 	NUMERIC_TYPE dx, dy, dt;
 	NUMERIC_TYPE g, manning;
 	NUMERIC_TYPE DepthThresh, SpeedThresh, cfl, max_dt, nodata_elevation;
 	NUMERIC_TYPE KrivodonovaThresh;
+	NUMERIC_TYPE tly, rain_dx, rain_dy, rain_tly;   // DEM and rain grid geometry
+	NUMERIC_TYPE rain_rate;      // m/s, for rain_mode 2
 };
 
 // cuda::FlowVector

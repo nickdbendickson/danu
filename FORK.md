@@ -12,7 +12,7 @@ Same answers as LISFLOOD-FP 8.3, faster:
 
 - GPU back ends on hardware 8.3 does not cover: Apple Metal for ACC, FV2 and
   DG2 (8.3 has Metal FV1 only), and OpenCL for Intel and AMD GPUs. Done so
-  far: ACC, FV2 and DG2 (Metal, OpenCL).
+  far: ACC, FV1, FV2 and DG2 (Metal, OpenCL), with rain.
 - CPU speedups for the existing solvers.
 
 The numerical methods do not change. A change is accepted only when LF's own
@@ -46,25 +46,34 @@ this is bit-identical to stock 8.3; on Windows the CPU build now gives the
 Linux answer, and an OpenCL GPU with doubles gives the CPU's answer bit for
 bit. The macOS build keeps Apple's `powf`, which the Metal GPU matches.
 
-## FV2 and DG2 on GPUs (and a working CPU FV2)
+## FV1, FV2 and DG2 on GPUs (and a working CPU FV2)
 
-8.3 runs FV2 and DG2 on NVIDIA GPUs only (CUDA). Danu ports those CUDA solvers once, as
+8.3 runs FV1, FV2 and DG2 on NVIDIA GPUs (CUDA), and FV1 on Apple Silicon
+(Metal). Danu ports the CUDA solvers once, as
 kernel bodies that compile as C++, Metal and OpenCL (`source/gpu/swe/`), with
-the host side of `cuda/fv2/cuda_fv2_simulate.cu` and
+the host side of `cuda/fv1/cuda_fv1_simulate.cu`, `cuda/fv2/cuda_fv2_simulate.cu` and
 `cuda/dg2/cuda_dg2_simulate.cu` step for step: same inputs,
 same kernel order, same `.mass`, stage, snapshot and `.max` output.
 
-- `fv2` or `dg2` with `cuda` in the .par file (or `-cuda`) runs on Metal on Apple
-  Silicon, else on OpenCL (`DANU_OPENCL_DEVICE=n` picks the device).
+- `fv1`, `fv2` or `dg2` with `cuda` in the .par file (or `-cuda`) runs on Metal on
+  Apple Silicon, else on OpenCL (`DANU_OPENCL_DEVICE=n` picks the device). On a
+  Mac, FV1 with `cuda` still runs 8.3's own Metal FV1; name a Danu device
+  (`DANU_SWE_BACKEND=metal`) to run Danu's. `lisflood -devices` lists the OpenCL
+  devices and what Danu can do on each.
 - `DANU_SWE_BACKEND=cpu|opencl|metal` picks a device without the `cuda`
   keyword; `cpu` runs the same kernels in OpenMP loops.
-- Without either, FV2 and DG2 run on 8.3's own CPU solvers (see Known issues).
-- Not yet on these devices: rainfall and checkpointing (the run falls back to
-  8.3's CPU solver and says so). GPUs need the single-precision build.
+- Without either, FV1, FV2 and DG2 run on 8.3's own CPU solvers (see Known issues).
+- Rain: a NetCDF rain grid (`dynamicrainfile`) on FV1, FV2 and DG2, and a uniform
+  `rainfall` time series on FV1, as in 8.3's CUDA solvers (a build without
+  NetCDF falls back to the CPU solver). Not on these devices: distributed rain
+  masks, uniform rain on FV2 and DG2 (not in 8.3's CUDA ones either), and
+  checkpointing (the run falls back to 8.3's CPU solver and says so). GPUs need
+  the single-precision build.
 
 Check: `GPU=danu tests/quick_test.sh build/lisflood` compares the step counts
 with 8.3's verified CUDA runs (A100). The Danu CPU device takes exactly those
-counts for FV2 (fv1 10000, T01 5327, T03 798, T031 219) and DG2 within 1 %
+counts for FV1 (fv1 10000, T01 3516, T03 531, T031 211; 8.3's CPU FV1 takes 3517,
+532 and 206), FV2 (fv1 10000, T01 5327, T03 798, T031 219) and DG2 within 1 %
 (T01 5327, T03 909 against 912, T031 219), and OpenCL (PoCL) gives the CPU
 device's output bit for bit, `.mass` included. One deliberate difference in
 DG2: the slope limiter reads the neighbours' slopes from a copy taken before
@@ -92,6 +101,9 @@ rewriting them (a race), so Danu's DG2 is repeatable on every device.
 
 ## Known issues inherited from 8.3
 
+- The CPU FV1, FV2 and DG2 solvers read a uniform `rainfall` file but never apply
+  it (only `dynamicrainfile`); only CUDA, Metal and Danu-device FV1 do. Danu
+  prints a warning when this happens.
 - HFIX and HVAR point sources set the cell depth to `min(0, level - DEM)`
   (`FMIN`, where `FMAX` is meant) in FV1 (CPU and CUDA), FV2 and DG2, so they
   never put water into the cell. The CPU ACC solver handles them correctly. Danu keeps the

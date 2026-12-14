@@ -21,6 +21,7 @@ enum Buf
 	B_CIN, B_COUT, B_PSIDX, B_PST, B_PSV, B_PSCIN, B_PSCOUT,
 	B_DINST, B_DCUM, B_MAXH, B_SEG,
 	B_DEM1X, B_DEM1Y, B_SLOPES, B_HMAX,   // DG2 only
+	B_RAIN,                               // the rain grid (one value without rain)
 	B_COUNT
 };
 

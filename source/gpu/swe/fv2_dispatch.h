@@ -12,7 +12,7 @@
 //   0 DEM      1 Zx      2 Zy      3 manning  4 bct     5 bcv
 //   6 U        7 A       8 B       9 OUT     10 F      11 mfin    12 mfout
 //  13 cin     14 cout   15 psidx  16 pst     17 psv    18 pscin  19 pscout
-//  20 dinst   21 dcum   22 maxH   23 seg
+//  20 dinst   21 dcum   22 maxH   23 seg    (24-27 DG2 only)   28 rain
 DSW_FN void dsw_fv2_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 	DSW_CDEV NUMERIC_TYPE *DEM, DSW_CDEV NUMERIC_TYPE *Zx, DSW_CDEV NUMERIC_TYPE *Zy,
 	DSW_CDEV NUMERIC_TYPE *manning, DSW_CDEV int *bct, DSW_CDEV NUMERIC_TYPE *bcv,
@@ -23,7 +23,7 @@ DSW_FN void dsw_fv2_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 	DSW_CDEV int *psidx, DSW_CDEV int *pst, DSW_CDEV NUMERIC_TYPE *psv,
 	DSW_DEV NUMERIC_TYPE *pscin, DSW_DEV NUMERIC_TYPE *pscout,
 	DSW_DEV NUMERIC_TYPE *dinst, DSW_DEV NUMERIC_TYPE *dcum,
-	DSW_DEV NUMERIC_TYPE *maxH, DSW_DEV NUMERIC_TYPE *seg)
+	DSW_DEV NUMERIC_TYPE *maxH, DSW_DEV NUMERIC_TYPE *seg, DSW_CDEV NUMERIC_TYPE *rain)
 {
 	const int kid = P.kid;
 	const int interior = (gx < P.xsz && gy < P.ysz);
@@ -80,6 +80,6 @@ DSW_FN void dsw_fv2_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 	else
 	{
 		dsw_shared_dispatch(gx, gy, P, DEM, U, mfin, mfout, cin, cout, psidx, pst, psv,
-			pscin, pscout, dinst, dcum, maxH, seg);
+			pscin, pscout, dinst, dcum, maxH, seg, rain);
 	}
 }

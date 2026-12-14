@@ -12,13 +12,15 @@
 #     the same files as the stock CPU loops
 #  3. FV1 and DG2 on the Danu CPU and OpenCL devices are within
 #     tests/tolerances.txt of the CPU solvers (check_tolerances.py)
-#  4. tests/quick_test.sh with GPU=danu passes on the Danu CPU and OpenCL
+#  4. rain: T030 (a NetCDF rain grid) on the devices against the CPU solvers, and
+#     FV1 uniform rain on a device (T01r)
+#  5. tests/quick_test.sh with GPU=danu passes on the Danu CPU and OpenCL
 #     devices, and both write the same files
 #
 # Needs a case directory it can write to: WORK (default ./check_work).
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN=$1
-[ -x "$BIN" ] || { sed -n '2,18p' "$0"; exit 2; }
+[ -x "$BIN" ] || { sed -n '2,20p' "$0"; exit 2; }
 WORK=${WORK:-$PWD/check_work}; export WORK
 CASES=fv1,T01,T02,T03,T031
 fail=0
@@ -26,7 +28,7 @@ mkdir -p "$WORK"
 
 # the reference is labelled LNX; GPU=none runs the stock CPU solver
 GPU=none "$HERE/run_suite.sh" "$BIN" LNX acc $CASES > "$WORK.log" 2>&1
-GPU=none "$HERE/run_suite.sh" "$BIN" LNX fv1,dg2 $CASES >> "$WORK.log" 2>&1
+GPU=none "$HERE/run_suite.sh" "$BIN" LNX fv1,dg2 $CASES,T030 >> "$WORK.log" 2>&1
 for s in acc fv1 dg2; do
   bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_$s.md5" 2>&1 | grep -v ': OK$' | wc -l)
   if [ "$bad" = 0 ]; then echo "ok    $s CPU matches the reference checksums"
@@ -52,7 +54,8 @@ grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_CK/run.log" || { echo
 
 for dev in cpu opencl; do
   lab=D$dev
-  DANU_SWE_BACKEND=$dev GPU=cuda "$HERE/run_suite.sh" "$BIN" $lab fv1,dg2 $CASES >> "$WORK.log" 2>&1
+  DANU_SWE_BACKEND=$dev GPU=cuda "$HERE/run_suite.sh" "$BIN" $lab fv1,dg2 $CASES,T030 >> "$WORK.log" 2>&1
+  DANU_SWE_BACKEND=$dev GPU=cuda "$HERE/run_suite.sh" "$BIN" $lab fv1 T01r >> "$WORK.log" 2>&1
   if python3 "$HERE/check_tolerances.py" "$WORK/out" LNX $lab > "$WORK/tol_$dev.txt"
   then echo "ok    FV1 and DG2 on the Danu $dev device are within tests/tolerances.txt of the CPU"
   else echo "FAIL  FV1/DG2 on the Danu $dev device are outside tests/tolerances.txt"; cat "$WORK/tol_$dev.txt"; fail=1; fi
@@ -68,6 +71,19 @@ for r in "$WORK"/q_cpu/out/*_Q; do
   done
 done
 [ $d = 0 ] && echo "ok    FV1, FV2 and DG2: OpenCL device matches the CPU device" || { echo "FAIL  FV1/FV2/DG2 devices differ"; fail=1; }
+
+# uniform rain (FV1 on a device; 8.3's CPU FV1 ignores it): the two devices
+# agree, and the volume rises by the rain: 50 to 80 to 0 mm/h over 0.2 h on the
+# 2250 cells of T01, run for 600 s, adds 22.6 m3 to the 1523.2 m3 of T01
+vol() { tail -1 "$WORK/out/$1/"*.mass | awk '{print $6}' | tail -1; }
+d=0
+for f in $(ls "$WORK/out/T01r_fv1_Dcpu" | grep -v -E '^run\.(par|log)$'); do
+  cmp -s "$WORK/out/T01r_fv1_Dcpu/$f" "$WORK/out/T01r_fv1_Dopencl/$f" || { echo "      T01r: $f differs"; d=1; }
+done
+v0=$(vol T01_fv1_Dcpu); v1=$(vol T01r_fv1_Dcpu)
+ok=$(awk -v a="$v0" -v b="$v1" 'BEGIN{d=b-a; print (d > 22.0 && d < 23.2) ? "ok" : "bad"}')
+if [ $d = 0 ] && [ "$ok" = ok ]; then echo "ok    FV1 uniform rain: devices agree, volume +$(awk -v a="$v0" -v b="$v1" 'BEGIN{printf "%.1f", b-a}') m3 (expected 22.6)"
+else echo "FAIL  FV1 uniform rain (devices differ: $d; volume $v0 -> $v1)"; fail=1; fi
 
 [ $fail = 0 ] && echo "ALL CHECKS PASSED" || echo "CHECKS FAILED: see $WORK.log"
 exit $fail
