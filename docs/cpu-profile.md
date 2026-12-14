@@ -32,7 +32,7 @@ states that neighbouring faces also compute.
 
 ## What was done
 
-- Link-time optimisation (`-DDANU_LTO`, on in Release on Linux and Windows):
+- Link-time optimisation (`-DDANU_LTO`, on in Release on Linux):
   results bit-identical, T05 FV1 18.7 s to 16.9 s (10 %), ACC 12.9 s to
   12.4 s (3 %), four threads.
 
