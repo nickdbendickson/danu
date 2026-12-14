@@ -39,7 +39,7 @@ fi
 suite() {
   envs=$1; shift
   out=$(env $envs "$HERE/run_suite.sh" "$@" 2>&1); echo "$out" >> "$WORK.log"
-  bad=$(echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | wc -l)
+  bad=$(echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | wc -l | tr -d ' ')
   n=$(echo "$out" | grep -c '^RESULT')
   if [ "$bad" != 0 ] || [ "$n" = 0 ]; then
     echo "FAIL  run_suite.sh $2 $3: $bad of $n runs failed or none ran"
