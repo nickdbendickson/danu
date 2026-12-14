@@ -131,7 +131,7 @@ int danu_print_devices()
 	printf("OpenCL: this build has no OpenCL back end\n\n");
 #endif
 #ifdef METAL_ENABLED
-	printf("Metal: compiled in (Apple Silicon only: it needs memory shared with the CPU)\n");
+	danu_metal_print_info();
 #endif
 	printf("Pick a device with DANU_OPENCL_DEVICE=<n>; DANU_SWE_BACKEND=cpu|opencl|metal and\nDANU_ACC_BACKEND=opencl choose the back end.\n");
 	return 0;
