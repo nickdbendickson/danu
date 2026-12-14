@@ -784,6 +784,17 @@ int main(int argc, char *argv[])
 
 	//start simulation
 	time(&ParSolver.time_start);
+	// Danu: 8.3's CPU FV1, FV2 and DG2 solvers read a uniform "rainfall" file but
+	// never apply it (only dynamic rain, and the CUDA, Metal and Danu-device FV1)
+	{
+		bool gpu_fv1 = false;
+#ifdef METAL_ENABLED
+		gpu_fv1 = (Statesptr->fv1 == ON && Statesptr->cuda == ON && metal_is_available());
+#endif
+		if (Statesptr->rainfall == ON && (Statesptr->fv1 == ON || Statesptr->fv2 == ON || Statesptr->dg2 == ON) && !gpu_fv1)
+			printf("\nWARNING: the CPU FV1, FV2 and DG2 solvers do not apply uniform rainfall (the rainfall keyword): no rain is added.\n"
+				"         Use dynamicrainfile, or FV1 on a Danu device (cuda keyword).\n\n");
+	}
 	if (Statesptr->SGC == ON) // SGC output
 	{
 		Fast_MainStart(Fnameptr, &Fps, Statesptr, Parptr, Solverptr, BCptr, Stageptr, CSTypePtr, Arrptr, SGCptr, ChannelSegmentsVecPtr, Damptr, verbosemode); //Damptr added by FEOL

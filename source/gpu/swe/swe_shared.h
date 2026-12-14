@@ -25,6 +25,8 @@
 #define DSW_K_HMAX_SEG 16    // gx < segments: max of H over a segment -> seg
 #define DSW_K_HMAX_FIN 17    // one thread: max of seg -> hmax[0]
 #define DSW_K_ZERO_PERIM 18  // gx < max(xsz, ysz): slopes of the edge cells, slot U
+// both
+#define DSW_K_RAIN 19        // interior of slot U: rain over the step's dt (the previous dt)
 
 #define DSW_SEG 256
 
@@ -44,6 +46,33 @@ DSW_FN void dsw_zero_discharge(int i, int j, DSW_IN(DswParams) P, DSW_DEV NUMERI
 	}
 }
 
+// DynamicRain::update (cuda_rain.cu; rate_at_cell) and, for FV1,
+// update_uniform_rain_func (cuda_fv1_solver.cu), interior cell (i, j). A tile
+// row past the end of the rain grid gets no rain (8.3 reads past it).
+DSW_FN void dsw_rain_cell(int i, int j, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_TYPE *DEM,
+	DSW_DEV NUMERIC_TYPE *U, DSW_CDEV NUMERIC_TYPE *rain)
+{
+	int p = j*P.pitch + i;
+	NUMERIC_TYPE Z = DEM[p];
+	if (DSW_FABS(Z - P.nodata_elevation) < C(1e-6)) return;
+	NUMERIC_TYPE rate;
+	if (P.rain_mode == 2)
+	{
+		rate = P.rain_rate;
+	}
+	else
+	{
+		int tile_i = (i-1) * P.dx / P.rain_dx;
+		NUMERIC_TYPE top_gap = P.tly - P.rain_tly;
+		int tile_j = (j-1 - top_gap/P.dy) * P.dy / P.rain_dy;
+		if (tile_i < P.rain_xsz && tile_j >= 0 && tile_j < P.rain_ysz)
+			rate = rain[tile_j*P.rain_xsz + tile_i];
+		else
+			rate = C(0.0);
+	}
+	U[DSW_H*P.n + p] += rate * P.dt;
+}
+
 // The shared kernels; returns 0 when kid is not one of them.
 DSW_FN int dsw_shared_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 	DSW_CDEV NUMERIC_TYPE *DEM, DSW_DEV NUMERIC_TYPE *U,
@@ -52,7 +81,7 @@ DSW_FN int dsw_shared_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 	DSW_CDEV int *psidx, DSW_CDEV int *pst, DSW_CDEV NUMERIC_TYPE *psv,
 	DSW_DEV NUMERIC_TYPE *pscin, DSW_DEV NUMERIC_TYPE *pscout,
 	DSW_DEV NUMERIC_TYPE *dinst, DSW_DEV NUMERIC_TYPE *dcum,
-	DSW_DEV NUMERIC_TYPE *maxH, DSW_DEV NUMERIC_TYPE *seg)
+	DSW_DEV NUMERIC_TYPE *maxH, DSW_DEV NUMERIC_TYPE *seg, DSW_CDEV NUMERIC_TYPE *rain)
 {
 	const int kid = P.kid;
 	const int interior = (gx < P.xsz && gy < P.ysz);
@@ -60,6 +89,10 @@ DSW_FN int dsw_shared_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 	if (kid == DSW_K_ZERO_DIS)
 	{
 		if (interior) dsw_zero_discharge(i, j, P, U);
+	}
+	else if (kid == DSW_K_RAIN)
+	{
+		if (interior) dsw_rain_cell(i, j, P, DEM, U, rain);
 	}
 	else if (kid == DSW_K_PS)
 	{

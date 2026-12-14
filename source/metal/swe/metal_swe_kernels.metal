@@ -1,7 +1,7 @@
 // Danu (GPL-3.0), 2026-12-08: the Metal entry points of the shallow-water
 // kernels; every FV1, FV2 and DG2 kernel is one body of gpu/swe/fv2_dispatch.h or
-// dg2_dispatch.h, picked by P.kid. Both take the same 28 buffers and the
-// parameters at buffer 28. Compiled with -fno-fast-math, and with
+// dg2_dispatch.h, picked by P.kid. Both take the same 29 buffers and the
+// parameters at buffer 29. Compiled with -fno-fast-math, and with
 // contraction off so that a*b + c rounds twice, as on the CPU and in the
 // OpenCL kernels (FP_CONTRACT OFF); Metal fuses by default.
 #pragma METAL fp contract(off)
@@ -25,14 +25,15 @@ using namespace metal;
 	device float *maxH [[buffer(22)]], device float *seg [[buffer(23)]], \
 	const device float *Z1x [[buffer(24)]], const device float *Z1y [[buffer(25)]], \
 	device float *S [[buffer(26)]], device float *hmax [[buffer(27)]], \
-	constant DswParams &Pc [[buffer(28)]], \
+	const device float *rain [[buffer(28)]], \
+	constant DswParams &Pc [[buffer(29)]], \
 	uint2 gid [[thread_position_in_grid]]
 
 kernel void dsw_fv2(DSW_MTL_ARGS)
 {
 	DswParams P = Pc;
 	dsw_fv2_dispatch((int)gid.x, (int)gid.y, P, DEM, Zx, Zy, manning, bct, bcv, U, A, B, OUT, F,
-		mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg);
+		mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg, rain);
 }
 
 kernel void dsw_dg2(DSW_MTL_ARGS)
@@ -40,5 +41,5 @@ kernel void dsw_dg2(DSW_MTL_ARGS)
 	DswParams P = Pc;
 	dsw_dg2_dispatch((int)gid.x, (int)gid.y, P, DEM, Zx, Zy, manning, bct, bcv, U, A, B, OUT, F,
 		mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg,
-		Z1x, Z1y, S, hmax);
+		Z1x, Z1y, S, hmax, rain);
 }

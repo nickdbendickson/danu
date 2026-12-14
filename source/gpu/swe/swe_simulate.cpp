@@ -13,6 +13,8 @@
 #include "../../cuda/stats.h"
 #include "../../cuda/sample.h"
 #include "../../cuda/ghostraster.h"
+#include "../../rain/rain.h"
+#include "../../rain/Rainfall_uniform.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -108,10 +110,20 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 	// 8.3's own Metal FV1 runs on the Apple GPU unless a Danu device is named
 	if (fv1 && !getenv("DANU_SWE_BACKEND")) return false;
 #endif
-	if (states.dynamicrainfall == ON || states.rainfall == ON || states.rainfallmask == ON)
+	// Rain on the devices: a NetCDF rain grid (FV1, FV2, DG2, as in 8.3's CUDA
+	// solvers) or, for FV1 only, one uniform rate from a time series.
+	const bool grid_rain = (strlen(filenames.dynamicrainfilename) > 0);
+	const bool uniform_rain = (states.rainfall == ON && fv1);
+	const char *no_rain = NULL;
+	if (states.rainfallmask == ON) no_rain = "distributed rainfall masks are";
+	else if (states.rainfall == ON && !fv1) no_rain = "uniform rainfall is";
+#if _NETCDF != 1
+	else if (grid_rain) no_rain = "dynamic rainfall (this build has no NetCDF) is";
+#endif
+	if (no_rain)
 	{
 		if (states.cuda == ON || getenv("DANU_SWE_BACKEND"))
-			printf("Danu %s: rainfall is not on the Danu devices yet; running LF's CPU %s\n", SN, SN);
+			printf("Danu %s: %s not on the Danu devices; running LF's CPU %s\n", SN, no_rain, SN);
 		return false;
 	}
 	if (states.checkpoint == ON)
@@ -271,6 +283,19 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 		if (pst[k] == DSW_HVAR3 || pst[k] == DSW_QVAR5) ps_var = true;
 	}
 
+	// rain (cuda_fv2_simulate.cu: DynamicRain; cuda_fv1_simulate.cu adds a
+	// uniform rate)
+	DynamicRain<> rain(filenames.dynamicrainfilename, verbose);
+	Rainfall_uniform rainfall_uniform(C(0.0));
+	const int rain_cells = rain.enabled() ? rain.geometry().xsz * rain.geometry().ysz : 0;
+	P.tly = geometry.tly;
+	if (rain.enabled())
+	{
+		P.rain_xsz = rain.geometry().xsz; P.rain_ysz = rain.geometry().ysz;
+		P.rain_dx = rain.geometry().dx; P.rain_dy = rain.geometry().dy;
+		P.rain_tly = rain.geometry().tly;
+	}
+
 	// device buffers
 	const size_t F = sizeof(R);
 	const int nseg = (n + DSW_SEG - 1) / DSW_SEG;
@@ -289,6 +314,7 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 	ok = ok && dev->alloc(B_MAXH, n*F) && dev->alloc(B_SEG, nseg*F);
 	ok = ok && dev->alloc(B_DEM1X, (dg2 ? n : 1)*F) && dev->alloc(B_DEM1Y, (dg2 ? n : 1)*F);
 	ok = ok && dev->alloc(B_SLOPES, (dg2 ? 8*n : 1)*F) && dev->alloc(B_HMAX, F);
+	ok = ok && dev->alloc(B_RAIN, (rain_cells > 0 ? rain_cells : 1)*F);
 	if (!ok)
 	{
 		printf("Danu %s: could not allocate the device buffers\n", SN);
@@ -430,6 +456,20 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 		}
 		// point sources with the previous step's dt, then accumulate_mass
 		P.dt = dt;
+		if (rain.enabled())
+		{
+			rain.update_time(solver.t);
+			dev->write(B_RAIN, rain.data(), rain_cells*F);
+			P.rain_mode = 1;
+			run1(DSW_K_RAIN, cur);
+		}
+		if (uniform_rain)
+		{
+			rainfall_uniform.update_rainfall(filenames.rainfilename, solver.t);
+			P.rain_mode = 2;
+			P.rain_rate = rainfall_uniform.value;
+			run1(DSW_K_RAIN, cur);
+		}
 		if (nps > 0) run1(DSW_K_PS, cur);
 		cumulative_time += dt;
 
