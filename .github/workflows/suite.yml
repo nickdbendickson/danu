@@ -76,7 +76,7 @@ jobs:
       - name: Build single precision
         run: |
           sed 's/set(_NETCDF 1)/set(_NETCDF 0)/' config.float.cmake > config.win.cmake
-          cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.win.cmake
+          cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.win.cmake -DCMAKE_CXX_FLAGS=-fopenmp
           cmake --build build --target lisflood
           ./build/lisflood -version | head -3
           ./build/lisflood -devices
