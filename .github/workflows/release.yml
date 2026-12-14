@@ -94,8 +94,6 @@ jobs:
             mingw-w64-x86_64-opencl-icd
             zip
       - name: "Build and package (no NetCDF, so no dynamic rain)"
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           sed 's/set(_NETCDF 1)/set(_NETCDF 0)/' config.float.cmake > config.win.cmake
           cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.win.cmake
@@ -105,4 +103,8 @@ jobs:
           mkdir $d && cp build/lisflood.exe build/generateDG2DEM.exe build/generateDG2start.exe LICENSE FORK.md README.md $d/
           cp /mingw64/bin/libgomp-1.dll /mingw64/bin/libstdc++-6.dll /mingw64/bin/libgcc_s_seh-1.dll /mingw64/bin/libwinpthread-1.dll $d/
           zip -r $d.zip $d
-          gh release upload "$TAG" $d.zip --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Upload (the GitHub CLI is not on the MSYS2 path)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$env:TAG" "danu-$env:TAG-windows-x86_64.zip" --clobber --repo "$env:GITHUB_REPOSITORY"
