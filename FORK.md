@@ -21,7 +21,7 @@ test suite (`tests/`) shows it matches stock 8.3:
 | comparison | rule |
 |---|---|
 | CPU build of this fork vs stock 8.3, same precision | bit-identical except `.mass` |
-| GPU kernel vs the single-precision CPU build (`config.float.cmake`) | per-case tolerance in mm, listed in `tests/tolerances.txt` (added with the first GPU kernel) |
+| GPU kernel vs the single-precision CPU build (`config.float.cmake`) | per-case tolerance in mm, listed in `tests/tolerances.txt` and checked by `tests/check_tolerances.py` |
 
 GPUs work in single precision. On the hump dam-break cases (T03 ACC, T031 DG2)
 stock 8.3 itself differs by up to about 1 m between its single- and
