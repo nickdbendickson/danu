@@ -26,9 +26,22 @@ CASES=fv1,T01,T02,T03,T031
 fail=0
 mkdir -p "$WORK"
 
+: > "$WORK.log"
+# run_suite.sh always exits 0; its RESULT lines carry each run's status
+suite() {
+  out=$("$HERE/run_suite.sh" "$@" 2>&1); echo "$out" >> "$WORK.log"
+  bad=$(echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | wc -l)
+  n=$(echo "$out" | grep -c '^RESULT')
+  if [ "$bad" != 0 ] || [ "$n" = 0 ]; then
+    echo "FAIL  run_suite.sh $2 $3: $bad of $n runs failed or none ran"
+    echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | sed 's/^/      /'
+    fail=1
+  fi
+}
+
 # the reference is labelled LNX; GPU=none runs the stock CPU solver
-GPU=none "$HERE/run_suite.sh" "$BIN" LNX acc $CASES > "$WORK.log" 2>&1
-GPU=none "$HERE/run_suite.sh" "$BIN" LNX fv1,dg2 $CASES,T030 >> "$WORK.log" 2>&1
+GPU=none suite "$BIN" LNX acc $CASES
+GPU=none suite "$BIN" LNX fv1,dg2 $CASES,T030
 for s in acc fv1 dg2; do
   bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_$s.md5" 2>&1 | grep -v ': OK$' | wc -l)
   if [ "$bad" = 0 ]; then echo "ok    $s CPU matches the reference checksums"
@@ -44,18 +57,18 @@ same() {  # label dir-label: files of every case equal to the LNX run, bar .mass
   done
   [ $d = 0 ] && echo "ok    ACC $2 matches the CPU" || { echo "FAIL  ACC $2 differs from the CPU"; fail=1; }
 }
-DANU_ACC_BACKEND=cpuloop GPU=none "$HERE/run_suite.sh" "$BIN" CL acc $CASES >> "$WORK.log" 2>&1
+DANU_ACC_BACKEND=cpuloop GPU=none suite "$BIN" CL acc $CASES
 same CL "CPU reference back end"
-DANU_ACC_BACKEND=opencl GPU=none "$HERE/run_suite.sh" "$BIN" OC acc $CASES >> "$WORK.log" 2>&1
+DANU_ACC_BACKEND=opencl GPU=none suite "$BIN" OC acc $CASES
 same OC "OpenCL back end"
-GPU=cuda "$HERE/run_suite.sh" "$BIN" CK acc $CASES >> "$WORK.log" 2>&1
+GPU=cuda suite "$BIN" CK acc $CASES
 same CK "OpenCL back end (cuda keyword)"
 grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_CK/run.log" || { echo "FAIL  the cuda keyword did not reach OpenCL"; fail=1; }
 
 for dev in cpu opencl; do
   lab=D$dev
-  DANU_SWE_BACKEND=$dev GPU=cuda "$HERE/run_suite.sh" "$BIN" $lab fv1,dg2 $CASES,T030 >> "$WORK.log" 2>&1
-  DANU_SWE_BACKEND=$dev GPU=cuda "$HERE/run_suite.sh" "$BIN" $lab fv1 T01r >> "$WORK.log" 2>&1
+  DANU_SWE_BACKEND=$dev GPU=cuda suite "$BIN" $lab fv1,dg2 $CASES,T030
+  DANU_SWE_BACKEND=$dev GPU=cuda suite "$BIN" $lab fv1 T01r
   if python3 "$HERE/check_tolerances.py" "$WORK/out" LNX $lab > "$WORK/tol_$dev.txt"
   then echo "ok    FV1 and DG2 on the Danu $dev device are within tests/tolerances.txt of the CPU"
   else echo "FAIL  FV1/DG2 on the Danu $dev device are outside tests/tolerances.txt"; cat "$WORK/tol_$dev.txt"; fail=1; fi
