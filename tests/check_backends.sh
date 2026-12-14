@@ -77,6 +77,20 @@ same OC "OpenCL back end"
 suite "GPU=cuda" "$BIN" CK acc $CASES
 same CK "OpenCL back end (cuda keyword)"
 grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_CK/run.log" || { echo "FAIL  the cuda keyword did not reach OpenCL"; fail=1; }
+# the OpenCL back end as it runs on a card with its own memory (arrays copied,
+# the velocity and maxima arrays only when the CPU needs them), tested here with
+# a device that shares memory: a missed copy would give stale values. T03x turns
+# on the options that make the CPU read those arrays.
+suite "GPU=none" "$BIN" LNX acc T03x
+suite "DANU_ACC_BACKEND=opencl DANU_OPENCL_MIRROR=1 GPU=none" "$BIN" MR acc $CASES,T03x
+d=0
+for c in $(echo "$CASES,T03x" | tr , ' '); do
+  for f in $(cd "$WORK/out/${c}_acc_LNX" && ls | grep -v -E '\.mass$|\.chkpnt$|^run\.(par|log)$'); do
+    cmp -s "$WORK/out/${c}_acc_LNX/$f" "$WORK/out/${c}_acc_MR/$f" || { echo "      $c: $f differs"; d=1; }
+  done
+done
+grep -q 'arrays copied' "$WORK/out/T01_acc_MR/run.log" || { echo "      the copying mode did not run"; d=1; }
+[ $d = 0 ] && echo "ok    ACC OpenCL with copied arrays matches the CPU (also with hazard, gauge velocities, reset, checkpoint)" || { echo "FAIL  ACC OpenCL with copied arrays differs from the CPU"; fail=1; }
 
 for dev in cpu opencl; do
   lab=D$dev

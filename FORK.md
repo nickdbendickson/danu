@@ -82,12 +82,13 @@ rewriting them (a race), so Danu's DG2 is repeatable on every device.
 
 ## Limits of the GPU back ends
 
-- Discrete GPUs: the OpenCL back ends keep their arrays in host memory behind
-  `CL_MEM_USE_HOST_PTR` buffers and map them to the CPU every ACC time step
-  (and every output interval for FV2 and DG2). On integrated GPUs (Intel,
-  AMD APUs) and CPU devices mapping is free; on a discrete card it copies
-  every array twice a step, which can cost more than the GPU saves. Metal
-  (Apple Silicon) shares memory and has no such cost.
+- Discrete GPUs: on a device with its own memory the OpenCL ACC back end copies
+  five arrays (H, Qx, Qy, Qxold, Qyold) to and from the card each step and keeps
+  the other eight there until the CPU needs them; the FV1, FV2 and DG2 devices
+  copy only at output intervals. On integrated GPUs (Intel, AMD APUs) and CPU
+  devices nothing is copied. ACC on a discrete card may still be slower than the
+  CPU (see `docs/hardware-testing.md`); Metal (Apple Silicon) shares memory and
+  has no such cost.
 - ACC on a GPU covers the plain solver only (no sub-grid channels, porosity,
   weirs, 1D channels, lat-long grids or Roe); otherwise the run says so and
   uses the CPU solver. FV1, FV2 and DG2 on a Danu device, like 8.3's CUDA ones,

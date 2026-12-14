@@ -79,17 +79,23 @@ there and the device needs a different approach.
 - `check_metal_work/metal-report.txt` or the output of `check_backends.sh`
 - the table from `bench.py`
 
-## Why ACC on a discrete GPU is not done yet
+## ACC on a discrete GPU
 
 The OpenCL ACC back end keeps its arrays in host memory behind
-`CL_MEM_USE_HOST_PTR` buffers and maps them to the CPU for the stock
-boundary, rain, drying and output code each step. That is free on integrated
-GPUs and costs a copy of five or more arrays twice a step on a discrete card,
-which can cancel the speed-up. Keeping the arrays on the card needs: (1) what
-`BCs()`, `BoundaryFlux()` and `DryCheck()` read and write (the edge faces and
-cells, the point-source cells, the drying candidates), copied as small strips;
-(2) dense host routines (rain, infiltration, evaporation, routing, hazard,
-`drain_nodata`) either moved to kernels or forcing a full sync only when
-switched on; (3) a test mode that makes the host copy stale so a missed
-transfer shows up on PoCL. The measurements from `bench.py` on the discrete
-cards decide whether it is worth it.
+`CL_MEM_USE_HOST_PTR` buffers and maps them for the stock boundary, rain,
+drying and output code each step: free on integrated GPUs, a copy on a discrete
+card. On a device that does not share memory with the host (or with
+`DANU_OPENCL_MIRROR=1`, which tests the path on any device) the back end now
+copies only the five arrays the stock code touches every step (H, Qx, Qy, Qxold,
+Qyold) and keeps the other eight (velocities, maxima, inundation times) on the
+card until `IterateQ` needs them (`sync_cold()`: resetting the inundation time,
+gauge velocities, hazard, checkpoints, regular output). That is 5 of 13 arrays
+each way; `check_backends.sh` runs the copying mode against the CPU, with hazard,
+gauge velocities, a reset and a checkpoint switched on.
+
+Still copied every step: the five hot arrays. Keeping those on the card as well
+needs what `BCs()`, `BoundaryFlux()` and `DryCheck()` read and write (edge
+faces and cells, point-source cells, the drying candidates) as small strips, and
+the dense host routines (rain, infiltration, evaporation, routing,
+`drain_nodata`) as kernels. The measurements from `bench.py` on the discrete
+cards decide whether that is worth doing.

@@ -175,6 +175,7 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 			// change to CalcFPQxRoe and CalcFPQyRoe... now return Q's for UpdateH (JCN)
 			UpdateH(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr, acc_gpu);
 
+			if (Statesptr->hazard == ON && acc_gpu != NULL) acc_gpu->sync_cold(); // UpdateV reads the velocities
 			if (Statesptr->hazard == ON) UpdateV(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr);
 
 			BoundaryFlux(Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr, ChannelSegmentsVecPtr);
@@ -192,6 +193,7 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 		if ((Statesptr->reset_timeinit == ON) & (Solverptr->t>Parptr->reset_timeinit_time))
 		{ //reset the time of initial inundation if called for in parameter file
 			Statesptr->reset_timeinit = OFF;
+			if (acc_gpu != NULL) acc_gpu->sync_cold();
 
 			//#pragma omp parallel for private(j,ptr) // irrelevent benefit JCN
 			for (j = 0; j<Parptr->ysz; j++) for (i = 0; i<Parptr->xsz; i++)
@@ -229,6 +231,7 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 		// Calculate mass balance error
 		if (Solverptr->t >= Parptr->MassTotal)
 		{
+			if (acc_gpu != NULL && Statesptr->voutput_stage == ON) acc_gpu->sync_cold(); // gauge velocities
 			Solverptr->vol2 = DomainVol(Statesptr, Parptr, ChannelSegments, Arrptr, ChannelSegmentsVecPtr); // CCS
 
 			// calc losses for this mass interval
@@ -332,6 +335,7 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 				Solverptr->itrn_time_now = Solverptr->itrn_time + (NUMERIC_TYPE)difftime(Solverptr->time_check, Solverptr->time_start);
 				if (Solverptr->itrn_time_now >= Parptr->nextcheck)
 				{
+					if (acc_gpu != NULL) acc_gpu->sync_cold();
 					WriteCheckpoint(Fnameptr, Statesptr, Parptr, Solverptr, BCptr, ChannelSegments, Arrptr, verbose);
 					Parptr->nextcheck = Solverptr->itrn_time_now + (Parptr->checkfreq * 3600);
 				}
@@ -354,6 +358,7 @@ void IterateQ(Fnames *Fnameptr, Files *Fptr, States *Statesptr, Pars *Parptr, So
 				printf("T(mins): M: %.1" NUM_FMT", C: %.1" NUM_FMT", M/C: %.2" NUM_FMT", ETot: %.1" NUM_FMT", EFin: %.1" NUM_FMT"\n", (Solverptr->t / C(60.0)), Comp_time, Model_Comp_Ratio, Est_Time_Tot, Est_Time_Fin);
 			}
 
+			if (acc_gpu != NULL) acc_gpu->sync_cold(); // velocities and maxima are written
 			write_regular_output(Fnameptr, Solverptr, Statesptr, Parptr, Arrptr, SGCptr);
 
 			//regular profile output, if requested in param file

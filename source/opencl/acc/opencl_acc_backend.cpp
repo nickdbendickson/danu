@@ -11,6 +11,16 @@
 // (DEM, ChanMask, Manning's n) are copied to the device once.
 // finish() copies the arrays back into their original allocations and
 // restores the pointers, so LF's clean-up frees what it allocated.
+//
+// On a device with its own memory (a discrete card; or DANU_OPENCL_MIRROR=1,
+// which tests this path on any device) mapping means copying, so only the
+// five arrays the stock CPU code touches every step (H, Qx, Qy, Qxold, Qyold:
+// "hot") move each pass. The other eight (velocities, maxima, inundation
+// times: "cold") stay on the device and the CPU gets them from sync_cold(),
+// which IterateQ calls before it reads or writes them (resetting the
+// inundation time, gauge velocities, hazard, checkpoints, regular output).
+// There the arrays are separate device buffers and the Arrays pointers are
+// not changed, so a missed sync reads stale data and shows up in the tests.
 #define CL_TARGET_OPENCL_VERSION 120
 #ifdef __APPLE__
 #include <OpenCL/opencl.h>
@@ -66,11 +76,12 @@ class OpenClAccBackend : public DanuAccBackend
 	cl_uint nseg;
 	size_t local2[2];
 	bool max_ready, pending, host_owned;
+	bool mirror, cold_synced;
 	std::vector<int> cand;
 	std::vector<float> segHost;
 	std::string devname;
 
-	struct Moved { void **field; void *orig; void *mem; size_t bytes; cl_mem buf; };
+	struct Moved { void **field; void *orig; void *mem; size_t bytes; cl_mem buf; bool hot; };
 	std::vector<Moved> moved;
 
 	bool check(cl_int e, const char *what)
@@ -81,19 +92,27 @@ class OpenClAccBackend : public DanuAccBackend
 		return false;
 	}
 
-	// a buffer the CPU and GPU share, in place of *field
-	cl_mem move(void **field, size_t bytes)
+	// a buffer the CPU and GPU share, in place of *field (mirror mode: a
+	// device copy of *field, which stays the host copy)
+	cl_mem move(void **field, size_t bytes, bool hot)
 	{
 		if (*field == NULL || !ok) return bDummy;
+		cl_int e;
+		if (mirror)
+		{
+			cl_mem b = clCreateBuffer(ctx, CL_MEM_READ_WRITE | CL_MEM_COPY_HOST_PTR, bytes, *field, &e);
+			if (!check(e, "clCreateBuffer")) return bDummy;
+			moved.push_back({field, *field, *field, bytes, b, hot});
+			return b;
+		}
 		size_t padded = (bytes + 4095) & ~(size_t)4095;
 		void *mem = aligned_alloc_4k(padded);
 		if (!mem) { ok = false; return bDummy; }
 		memset(mem, 0, padded);
 		memcpy(mem, *field, bytes);
-		cl_int e;
 		cl_mem b = clCreateBuffer(ctx, CL_MEM_READ_WRITE | CL_MEM_USE_HOST_PTR, padded, mem, &e);
 		if (!check(e, "clCreateBuffer")) { aligned_free_4k(mem); return bDummy; }
-		moved.push_back({field, *field, mem, bytes, b});
+		moved.push_back({field, *field, mem, bytes, b, hot});
 		*field = mem;
 		return b;
 	}
@@ -131,14 +150,32 @@ class OpenClAccBackend : public DanuAccBackend
 	void to_device()
 	{
 		if (!host_owned) return;
-		for (size_t k = 0; k < moved.size(); k++)
-			clEnqueueUnmapMemObject(q, moved[k].buf, moved[k].mem, 0, NULL, NULL);
+		if (mirror)
+		{
+			for (size_t k = 0; k < moved.size(); k++)
+				if (moved[k].hot || cold_synced)
+					check(clEnqueueWriteBuffer(q, moved[k].buf, CL_TRUE, 0, moved[k].bytes, moved[k].mem, 0, NULL, NULL), "write array");
+			cold_synced = false;
+		}
+		else
+		{
+			for (size_t k = 0; k < moved.size(); k++)
+				clEnqueueUnmapMemObject(q, moved[k].buf, moved[k].mem, 0, NULL, NULL);
+		}
 		host_owned = false;
 	}
 
 	void to_host()
 	{
 		if (host_owned) return;
+		if (mirror)
+		{
+			for (size_t k = 0; k < moved.size(); k++)
+				if (moved[k].hot)
+					check(clEnqueueReadBuffer(q, moved[k].buf, CL_TRUE, 0, moved[k].bytes, moved[k].mem, 0, NULL, NULL), "read array");
+			host_owned = true;
+			return;
+		}
 		cl_int e = CL_SUCCESS;
 		for (size_t k = 0; k < moved.size(); k++)
 		{
@@ -228,12 +265,17 @@ public:
 		kMax(NULL), kFx(NULL), kFy(NULL), kH(NULL), kQs(NULL), kMaxima(NULL), kDry(NULL),
 		bParams(NULL), bParamsQ(NULL), bSeg(NULL), bCount(NULL), bList(NULL), bDummy(NULL),
 		bDEM(NULL), bMask(NULL), bN(NULL),
-		max_ready(false), pending(false), host_owned(false)
+		max_ready(false), pending(false), host_owned(false), mirror(false), cold_synced(false)
 	{
 		if (!pick_device()) { ok = false; return; }
 		char nm[256] = {0};
 		clGetDeviceInfo(dev, CL_DEVICE_NAME, sizeof nm - 1, nm, NULL);
 		devname = nm;
+		{
+			cl_bool unified = CL_FALSE;
+			clGetDeviceInfo(dev, CL_DEVICE_HOST_UNIFIED_MEMORY, sizeof unified, &unified, NULL);
+			mirror = !unified || getenv("DANU_OPENCL_MIRROR") != NULL;
+		}
 		cl_device_fp_config fp = 0;
 		clGetDeviceInfo(dev, CL_DEVICE_SINGLE_FP_CONFIG, sizeof fp, &fp, NULL);
 		if (!(fp & CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT))
@@ -295,19 +337,19 @@ public:
 		bDEM = copy_in(Arr->DEM, nc * F);
 		bMask = copy_in(Arr->ChanMask, nc * sizeof(int));
 		bN = copy_in(Arr->Manningsn, nc * F);
-		bH = move((void **)&Arr->H, nc * F);
-		bQx = move((void **)&Arr->Qx, nq * F);
-		bQy = move((void **)&Arr->Qy, nq * F);
-		bQxold = move((void **)&Arr->Qxold, nq * F);
-		bQyold = move((void **)&Arr->Qyold, nq * F);
-		bVx = move((void **)&Arr->Vx, nq * F);
-		bVy = move((void **)&Arr->Vy, nq * F);
-		bMaxVx = move((void **)&Arr->maxVx, nq * F);
-		bMaxVy = move((void **)&Arr->maxVy, nq * F);
-		bInit = move((void **)&Arr->initHtm, nc * F);
-		bTotal = move((void **)&Arr->totalHtm, nc * F);
-		bMaxH = move((void **)&Arr->maxH, nc * F);
-		bMaxHtm = move((void **)&Arr->maxHtm, nc * F);
+		bH = move((void **)&Arr->H, nc * F, true);
+		bQx = move((void **)&Arr->Qx, nq * F, true);
+		bQy = move((void **)&Arr->Qy, nq * F, true);
+		bQxold = move((void **)&Arr->Qxold, nq * F, true);
+		bQyold = move((void **)&Arr->Qyold, nq * F, true);
+		bVx = move((void **)&Arr->Vx, nq * F, false);
+		bVy = move((void **)&Arr->Vy, nq * F, false);
+		bMaxVx = move((void **)&Arr->maxVx, nq * F, false);
+		bMaxVy = move((void **)&Arr->maxVy, nq * F, false);
+		bInit = move((void **)&Arr->initHtm, nc * F, false);
+		bTotal = move((void **)&Arr->totalHtm, nc * F, false);
+		bMaxH = move((void **)&Arr->maxH, nc * F, false);
+		bMaxHtm = move((void **)&Arr->maxHtm, nc * F, false);
 		if (!ok) return;
 
 		// the arguments that never change
@@ -328,7 +370,7 @@ public:
 		// the CPU owns the shared buffers until the first GPU pass
 		host_owned = false;
 		to_host();
-		if (verbose) printf("OpenCL ACC: %s, %zu cells\n", nm, nc);
+		if (verbose) printf("OpenCL ACC: %s, %zu cells%s\n", nm, nc, mirror ? ", arrays copied (separate device memory)" : "");
 	}
 
 	bool usable() const { return ok; }
@@ -408,8 +450,29 @@ public:
 		max_ready = true;
 	}
 
+	// the CPU gets the cold arrays (velocities, maxima, inundation times) from
+	// the device; only a device with its own memory needs it
+	void sync_cold()
+	{
+		if (!mirror || host_owned == false || cold_synced) return;
+		for (size_t k = 0; k < moved.size(); k++)
+			if (!moved[k].hot)
+				check(clEnqueueReadBuffer(q, moved[k].buf, CL_TRUE, 0, moved[k].bytes, moved[k].mem, 0, NULL, NULL), "read array");
+		cold_synced = true;
+	}
+
 	void finish()
 	{
+		if (mirror)
+		{
+			if (q)
+				for (size_t k = 0; k < moved.size(); k++)
+					check(clEnqueueReadBuffer(q, moved[k].buf, CL_TRUE, 0, moved[k].bytes, moved[k].mem, 0, NULL, NULL), "read array");
+			for (size_t k = 0; k < moved.size(); k++) clReleaseMemObject(moved[k].buf);
+			moved.clear();
+			host_owned = false;
+			return;
+		}
 		if (q) to_host();
 		for (size_t k = 0; k < moved.size(); k++)
 		{
