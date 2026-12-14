@@ -1,0 +1,14 @@
+# Largest allowed difference, in mm, between ACC on Metal (GPU=cuda on a Mac) and
+# the single-precision CPU ACC run of the same case, over the last depth grid and
+# the .max grid. check_metal.sh reads this only when the files are not identical:
+# Metal's pow may differ from the CPU's in the last bit (docs/metal-acc-plan.md),
+# and ACC is sensitive to it (a step more or less). First values: the 1 cm the
+# project allows between a GPU and the CPU; set them from the M2 Pro's measured
+# differences (check_metal_work/tol_acc.txt) once they are known.
+#
+# case  solver  mm
+fv1     acc     10
+T01     acc     10
+T02     acc     10
+T03     acc     10
+T031    acc     10

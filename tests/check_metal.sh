@@ -39,7 +39,7 @@ fi
 suite() {
   envs=$1; shift
   out=$(env $envs "$HERE/run_suite.sh" "$@" 2>&1); echo "$out" >> "$WORK.log"
-  bad=$(echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | wc -l)
+  bad=$(echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | wc -l | tr -d ' ')
   n=$(echo "$out" | grep -c '^RESULT')
   if [ "$bad" != 0 ] || [ "$n" = 0 ]; then
     echo "FAIL  run_suite.sh $2 $3: $bad of $n runs failed or none ran"
@@ -53,12 +53,23 @@ suite "GPU=none" "$BIN" CPU acc $CASES
 suite "GPU=cuda" "$BIN" MTL acc $CASES
 d=0
 for c in $(echo "$CASES" | tr , ' '); do
+  nf=0; nd=0
   for f in $(cd "$WORK/out/${c}_acc_CPU" && ls | grep -v -E '\.mass$|^run\.(par|log)$'); do
-    cmp -s "$WORK/out/${c}_acc_CPU/$f" "$WORK/out/${c}_acc_MTL/$f" || { echo "      $c: $f differs"; d=1; }
+    nf=$((nf + 1))
+    cmp -s "$WORK/out/${c}_acc_CPU/$f" "$WORK/out/${c}_acc_MTL/$f" || { nd=$((nd + 1)); d=1; }
   done
+  [ $nd = 0 ] || echo "      $c: $nd of $nf files differ from the CPU's"
 done
-grep -q "ACC dense loops on the Metal" "$WORK/out/T01_acc_MTL/run.log" || { echo "      the Metal back end did not run"; d=1; }
-[ $d = 0 ] && echo "ok    ACC on Metal matches the CPU" || { echo "FAIL  ACC on Metal differs from the CPU"; fail=1; }
+ran=1
+grep -q "ACC dense loops on the Metal" "$WORK/out/T01_acc_MTL/run.log" || { echo "FAIL  the Metal ACC back end did not run"; ran=0; fail=1; }
+if [ $ran = 1 ] && [ $d = 0 ]; then echo "ok    ACC on Metal writes the CPU's files"
+elif [ $ran = 1 ]; then
+  # Metal's pow may differ from the CPU's in the last bit (docs/metal-acc-plan.md), so the files
+  # above can differ; the depths must still be within tests/tolerances_acc.txt of the CPU's
+  if python3 "$HERE/check_tolerances.py" "$WORK/out" CPU MTL --tol "$HERE/tolerances_acc.txt" > "$WORK/tol_acc.txt"
+  then echo "ok    ACC on Metal is within tests/tolerances_acc.txt of the CPU (files differ in the last bits)"; sed 's/^/      /' "$WORK/tol_acc.txt"
+  else echo "FAIL  ACC on Metal is outside tests/tolerances_acc.txt"; sed 's/^/      /' "$WORK/tol_acc.txt"; fail=1; fi
+fi
 
 suite "GPU=none" "$BIN" CPU fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
 suite "DANU_SWE_BACKEND=cpu GPU=cuda" "$BIN" DC fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}

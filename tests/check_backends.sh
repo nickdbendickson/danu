@@ -37,7 +37,7 @@ mkdir -p "$WORK"
 suite() {
   envs=$1; shift
   out=$(env $envs "$HERE/run_suite.sh" "$@" 2>&1); echo "$out" >> "$WORK.log"
-  bad=$(echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | wc -l)
+  bad=$(echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | wc -l | tr -d ' ')
   n=$(echo "$out" | grep -c '^RESULT')
   if [ "$bad" != 0 ] || [ "$n" = 0 ]; then
     echo "FAIL  run_suite.sh $2 $3: $bad of $n runs failed or none ran"
@@ -53,7 +53,7 @@ suite "GPU=none" "$BIN" LNX fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
 # platforms' maths libraries round pow and cbrt differently
 if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ]; then
   for s in acc fv1 dg2; do
-    bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_$s.md5" 2>&1 | grep -v ': OK$' | wc -l)
+    bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_$s.md5" 2>&1 | grep -v ': OK$' | wc -l | tr -d ' ')
     if [ "$bad" = 0 ]; then echo "ok    $s CPU matches the reference checksums"
     else echo "FAIL  $s CPU: $bad reference checksums differ"; fail=1; fi
   done
