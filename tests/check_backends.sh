@@ -23,6 +23,8 @@ BIN=$1
 [ -x "$BIN" ] || { sed -n '2,20p' "$0"; exit 2; }
 WORK=${WORK:-$PWD/check_work}; export WORK
 CASES=fv1,T01,T02,T03,T031
+# T030 reads a NetCDF rain grid: DANU_NO_NETCDF=1 leaves it out (builds without NetCDF)
+RAINCASE=T030; [ -n "$DANU_NO_NETCDF" ] && RAINCASE=
 fail=0
 mkdir -p "$WORK"
 
@@ -35,7 +37,7 @@ mkdir -p "$WORK"
 suite() {
   envs=$1; shift
   out=$(env $envs "$HERE/run_suite.sh" "$@" 2>&1); echo "$out" >> "$WORK.log"
-  bad=$(echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | wc -l)
+  bad=$(echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | wc -l | tr -d ' ')
   n=$(echo "$out" | grep -c '^RESULT')
   if [ "$bad" != 0 ] || [ "$n" = 0 ]; then
     echo "FAIL  run_suite.sh $2 $3: $bad of $n runs failed or none ran"
@@ -46,12 +48,18 @@ suite() {
 
 # the reference is labelled LNX; GPU=none runs the stock CPU solver
 suite "GPU=none" "$BIN" LNX acc $CASES
-suite "GPU=none" "$BIN" LNX fv1,dg2 $CASES,T030
-for s in acc fv1 dg2; do
-  bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_$s.md5" 2>&1 | grep -v ': OK$' | wc -l)
-  if [ "$bad" = 0 ]; then echo "ok    $s CPU matches the reference checksums"
-  else echo "FAIL  $s CPU: $bad reference checksums differ"; fail=1; fi
-done
+suite "GPU=none" "$BIN" LNX fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
+# the checksums are those of stock 8.3 built with glibc on x86-64 Linux: other
+# platforms' maths libraries round pow and cbrt differently
+if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ]; then
+  for s in acc fv1 dg2; do
+    bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_$s.md5" 2>&1 | grep -v ': OK$' | wc -l | tr -d ' ')
+    if [ "$bad" = 0 ]; then echo "ok    $s CPU matches the reference checksums"
+    else echo "FAIL  $s CPU: $bad reference checksums differ"; fail=1; fi
+  done
+else
+  echo "skip  reference checksums (they are for x86-64 Linux)"
+fi
 
 same() {  # label dir-label: files of every case equal to the LNX run, bar .mass
   d=0
@@ -69,10 +77,24 @@ same OC "OpenCL back end"
 suite "GPU=cuda" "$BIN" CK acc $CASES
 same CK "OpenCL back end (cuda keyword)"
 grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_CK/run.log" || { echo "FAIL  the cuda keyword did not reach OpenCL"; fail=1; }
+# the OpenCL back end as it runs on a card with its own memory (arrays copied,
+# the velocity and maxima arrays only when the CPU needs them), tested here with
+# a device that shares memory: a missed copy would give stale values. T03x turns
+# on the options that make the CPU read those arrays.
+suite "GPU=none" "$BIN" LNX acc T03x
+suite "DANU_ACC_BACKEND=opencl DANU_OPENCL_MIRROR=1 GPU=none" "$BIN" MR acc $CASES,T03x
+d=0
+for c in $(echo "$CASES,T03x" | tr , ' '); do
+  for f in $(cd "$WORK/out/${c}_acc_LNX" && ls | grep -v -E '\.mass$|\.chkpnt$|^run\.(par|log)$'); do
+    cmp -s "$WORK/out/${c}_acc_LNX/$f" "$WORK/out/${c}_acc_MR/$f" || { echo "      $c: $f differs"; d=1; }
+  done
+done
+grep -q 'arrays copied' "$WORK/out/T01_acc_MR/run.log" || { echo "      the copying mode did not run"; d=1; }
+[ $d = 0 ] && echo "ok    ACC OpenCL with copied arrays matches the CPU (also with hazard, gauge velocities, reset, checkpoint)" || { echo "FAIL  ACC OpenCL with copied arrays differs from the CPU"; fail=1; }
 
 for dev in cpu opencl; do
   lab=D$dev
-  suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1,dg2 $CASES,T030
+  suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
   suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1 T01r
   if python3 "$HERE/check_tolerances.py" "$WORK/out" LNX $lab > "$WORK/tol_$dev.txt"
   then echo "ok    FV1 and DG2 on the Danu $dev device are within tests/tolerances.txt of the CPU"

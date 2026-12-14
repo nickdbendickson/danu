@@ -1,7 +1,9 @@
 // Danu (GPL-3.0), 2026-12-08: Metal kernels for the dense loops of LF 8.3's
 // CPU ACC solver. Each kernel runs one shared body from gpu/acc_kernels.h per
 // thread, so the arithmetic is the CPU solver's text. Compiled with
-// -fno-fast-math.
+// -fno-fast-math, and with contraction off so that a*b + c rounds twice, as in
+// the CPU solver (built with -ffp-contract=off) and the OpenCL kernels.
+#pragma METAL fp contract(off)
 #include <metal_stdlib>
 using namespace metal;
 #include "acc_kernels.h"

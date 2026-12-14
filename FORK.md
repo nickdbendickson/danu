@@ -44,7 +44,12 @@ ACC results on Linux, macOS and Windows. Danu's CPU and OpenCL builds use one
 glibc's, checked equal to glibc for every input ACC can give it). On Linux
 this is bit-identical to stock 8.3; on Windows the CPU build now gives the
 Linux answer, and an OpenCL GPU with doubles gives the CPU's answer bit for
-bit. The macOS build keeps Apple's `powf`, which the Metal GPU matches.
+bit. The macOS build keeps Apple's `powf`, which the Metal GPU's `pow` does not match
+bit for bit: on an M2 Pro (macOS 26) ACC on Metal writes the CPU's files for T01,
+T031 and the fv1 case, differs by under 1 mm on T02, and by 0.6 m on the hump dam
+break T03, which amplifies any rounding (the CPU in single precision differs from
+the CPU in double precision by 0.8 m there). `tests/tolerances_acc.txt` holds the
+allowed differences. Neither the CPU nor the Metal kernels fuse multiply-adds.
 
 ## FV1, FV2 and DG2 on GPUs (and a working CPU FV2)
 
@@ -66,8 +71,8 @@ same kernel order, same `.mass`, stage, snapshot and `.max` output.
 - Rain: a NetCDF rain grid (`dynamicrainfile`) on FV1, FV2 and DG2, and a uniform
   `rainfall` time series on FV1, as in 8.3's CUDA solvers (a build without
   NetCDF falls back to the CPU solver). Not on these devices: distributed rain
-  masks, uniform rain on FV2 and DG2 (not in 8.3's CUDA ones either), and
-  checkpointing (the run falls back to 8.3's CPU solver and says so). GPUs need
+  masks, uniform rain on FV2 and DG2, and checkpointing: 8.3's CUDA solvers do
+  not have them either, so the run falls back to 8.3's CPU solver and says so. GPUs need
   the single-precision build.
 
 Check: `GPU=danu tests/quick_test.sh build/lisflood` compares the step counts
@@ -82,22 +87,25 @@ rewriting them (a race), so Danu's DG2 is repeatable on every device.
 
 ## Limits of the GPU back ends
 
-- Discrete GPUs: the OpenCL back ends keep their arrays in host memory behind
-  `CL_MEM_USE_HOST_PTR` buffers and map them to the CPU every ACC time step
-  (and every output interval for FV2 and DG2). On integrated GPUs (Intel,
-  AMD APUs) and CPU devices mapping is free; on a discrete card it copies
-  every array twice a step, which can cost more than the GPU saves. Metal
-  (Apple Silicon) shares memory and has no such cost.
+- Discrete GPUs: on a device with its own memory the OpenCL ACC back end copies
+  five arrays (H, Qx, Qy, Qxold, Qyold) to and from the card each step and keeps
+  the other eight there until the CPU needs them; the FV1, FV2 and DG2 devices
+  copy only at output intervals. On integrated GPUs (Intel, AMD APUs) and CPU
+  devices nothing is copied. ACC on a discrete card may still be slower than the
+  CPU (see `docs/hardware-testing.md`); Metal (Apple Silicon) shares memory and
+  has no such cost.
 - ACC on a GPU covers the plain solver only (no sub-grid channels, porosity,
   weirs, 1D channels, lat-long grids or Roe); otherwise the run says so and
-  uses the CPU solver. FV2 and DG2 on a Danu device, like 8.3's CUDA ones,
-  do not check for options they do not implement (for example channels,
-  weirs, infiltration, evaporation).
+  uses the CPU solver. FV1, FV2 and DG2 on a Danu device, like 8.3's CUDA ones,
+  do not implement sub-grid channels, porosity, weirs, 1D channels,
+  infiltration, evaporation, dams, lat-long grids or rainfall routing; the run
+  prints a warning naming the ones the .par file turns on.
 - FV2 and DG2 devices read the DEM a second time, after `LoadDEM`.
 - Point sources run in one thread, in file order, on every device (8.3's
   CUDA threads race when two sources share a cell).
-- Path length: `dirroot` plus `resroot` must stay under about 250 characters;
-  8.3's start-up code formats several file names into 255-byte buffers.
+- Path length: start-up used 255-byte buffers for names built from `dirroot`
+  and `resroot` (up to 511 characters); those are now 768 bytes. Names of
+  *input* files are still limited to 255 characters, as in 8.3.
 
 ## Known issues inherited from 8.3
 

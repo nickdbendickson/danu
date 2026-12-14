@@ -207,6 +207,15 @@ target_link_libraries(generateDG2start PRIVATE lisflood-base)
 add_executable(DG2downscale postprocess/DG2downscale.cpp)
 target_link_libraries(DG2downscale PRIVATE lisflood-base)
 
+# Danu: no fused multiply-add in the CPU solvers, whatever the compiler's default
+# (2026-12-14). GCC in ISO mode already does not fuse; Clang's default fuses
+# a*b + c within a statement, which on Apple Silicon (FMA in the base
+# instruction set) changes the last bit and makes the CPU differ from the
+# Linux results and from the GPU kernels, which do not fuse either.
+if (NOT MSVC)
+	target_compile_options(lisflood-base INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-ffp-contract=off>)
+endif()
+
 find_package(OpenMP)
 if (OpenMP_CXX_FOUND)
 	target_link_libraries(lisflood-base INTERFACE OpenMP::OpenMP_CXX)
@@ -321,4 +330,15 @@ if (DANU_LTO AND NOT CMAKE_CUDA_COMPILER AND NOT APPLE AND NOT WIN32 AND CMAKE_B
 		set_property(TARGET lisflood PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
 		message(STATUS "Danu: link-time optimisation on")
 	endif()
+endif()
+
+# Danu: CPU instruction set (2026-12-14). -DDANU_MARCH=native (or x86-64-v3, ...)
+# lets the compiler use AVX2 and friends for the CPU solvers. Fused multiply-add
+# would change the last bit, which ACC is sensitive to, so contraction stays off
+# (the checks in tests/check_backends.sh still pass byte for byte). ACC is about
+# 30 % faster on T05; FV1 is unchanged. The binary then needs that CPU.
+set(DANU_MARCH "" CACHE STRING "-march for lisflood (native, x86-64-v3, ...); empty: the compiler's default")
+if (DANU_MARCH AND NOT MSVC AND NOT APPLE)
+	target_compile_options(lisflood PRIVATE -march=${DANU_MARCH} -ffp-contract=off)
+	message(STATUS "Danu: -march=${DANU_MARCH} -ffp-contract=off")
 endif()

@@ -1,0 +1,108 @@
+name: danu-release
+# On a version tag (v*), builds single-precision binaries and attaches them to
+# the GitHub release for that tag (created here if it does not exist). Run it by
+# hand (Actions, Run workflow) with an existing tag to rebuild its files.
+# The binaries are the build the tests check: single precision (what the GPU
+# back ends need), link-time optimisation on Linux, OpenCL where the platform
+# has it, Metal on macOS. The Linux file needs libnuma, libnetcdf and an OpenCL
+# driver at run time; the macOS file needs Homebrew's libomp and netcdf.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build'
+        required: true
+permissions:
+  contents: write
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the release if the tag has none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+              --notes "Danu $TAG: single-precision builds of LISFLOOD-FP 8.3 with the Danu GPU and CPU changes. See FORK.md."
+  linux:
+    needs: release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.TAG }}
+      - run: sudo apt-get update && sudo apt-get install -y libnuma-dev libnetcdf-dev ocl-icd-opencl-dev
+      - name: Build, check and package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake
+          cmake --build build -j4 --target lisflood generateDG2DEM generateDG2start
+          ./build/lisflood -version
+          d=danu-$TAG-linux-x86_64
+          mkdir $d && cp build/lisflood build/generateDG2DEM build/generateDG2start LICENSE FORK.md README.md $d/
+          tar czf $d.tar.gz $d
+          gh release upload "$TAG" $d.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+  macos:
+    needs: release
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.TAG }}
+      - run: brew install libomp netcdf
+      - name: Build and package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          OMP=$(brew --prefix)/opt/libomp
+          cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake \
+            -DOpenMP_CXX_FLAGS="-Xclang -fopenmp -I$OMP/include" -DOpenMP_C_FLAGS="-Xclang -fopenmp -I$OMP/include" \
+            -DOpenMP_CXX_LIB_NAMES=omp -DOpenMP_C_LIB_NAMES=omp -DOpenMP_omp_LIBRARY=$OMP/lib/libomp.dylib \
+            -DCMAKE_PREFIX_PATH=$(brew --prefix)
+          cmake --build build -j4 --target lisflood generateDG2DEM generateDG2start
+          ./build/lisflood -version
+          d=danu-$TAG-macos-arm64
+          mkdir $d && cp build/lisflood build/generateDG2DEM build/generateDG2start build/*.metallib LICENSE FORK.md README.md $d/
+          tar czf $d.tar.gz $d
+          gh release upload "$TAG" $d.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+  windows:
+    needs: release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.TAG }}
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-libgomp
+            mingw-w64-x86_64-opencl-headers
+            mingw-w64-x86_64-opencl-icd
+            zip
+      - name: "Build and package (no NetCDF, so no dynamic rain)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed 's/set(_NETCDF 1)/set(_NETCDF 0)/' config.float.cmake > config.win.cmake
+          cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.win.cmake
+          cmake --build build --target lisflood generateDG2DEM generateDG2start
+          ./build/lisflood -version
+          d=danu-$TAG-windows-x86_64
+          mkdir $d && cp build/lisflood.exe build/generateDG2DEM.exe build/generateDG2start.exe LICENSE FORK.md README.md $d/
+          cp /mingw64/bin/libgomp-1.dll /mingw64/bin/libstdc++-6.dll /mingw64/bin/libgcc_s_seh-1.dll /mingw64/bin/libwinpthread-1.dll $d/
+          zip -r $d.zip $d
+          gh release upload "$TAG" $d.zip --clobber --repo "$GITHUB_REPOSITORY"

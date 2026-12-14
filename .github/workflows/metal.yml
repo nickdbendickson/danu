@@ -1,0 +1,48 @@
+name: danu-metal
+# Runs tests/check_metal.sh on an Apple Silicon Mac: the Metal kernels for ACC,
+# FV1, FV2 and DG2. The GitHub-hosted macOS runners are virtual machines that
+# may have no Metal GPU; then the script reports SKIP (exit 2) and this job
+# passes without testing anything (see the step summary). Point
+# `runs-on: [self-hosted, macOS, ARM64]` at your own Mac (see
+# docs/hardware-testing.md) to run it for real.
+on:
+  pull_request:
+    paths:
+      - 'source/metal/**'
+      - 'source/gpu/**'
+      - 'tests/check_metal.sh'
+      - '.github/workflows/metal.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Runner label: macos-15 (hosted) or self-hosted-mac'
+        default: 'macos-15'
+permissions:
+  contents: read
+jobs:
+  metal:
+    runs-on: ${{ github.event.inputs.runner == 'self-hosted-mac' && fromJSON('["self-hosted","macOS","ARM64"]') || 'macos-15' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: brew install libomp netcdf
+      - name: Build with Metal
+        run: |
+          OMP=$(brew --prefix)/opt/libomp
+          cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake \
+            -DOpenMP_CXX_FLAGS="-Xclang -fopenmp -I$OMP/include" -DOpenMP_C_FLAGS="-Xclang -fopenmp -I$OMP/include" \
+            -DOpenMP_CXX_LIB_NAMES=omp -DOpenMP_C_LIB_NAMES=omp -DOpenMP_omp_LIBRARY=$OMP/lib/libomp.dylib \
+            -DCMAKE_PREFIX_PATH=$(brew --prefix)
+          cmake --build build -j4 --target lisflood
+      - name: Metal checks
+        run: |
+          set +e
+          WORK=$PWD/check_metal_work tests/check_metal.sh build/lisflood
+          rc=$?
+          echo '## Metal checks' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat check_metal_work/metal-report.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          [ $rc = 2 ] && { echo "no usable Metal device on this runner: nothing was checked"; exit 0; }
+          exit $rc
