@@ -20,7 +20,9 @@
 #pragma once
 
 #if defined(__OPENCL_VERSION__)
-#ifdef cl_khr_fp64
+// DANU_NO_FP64 is passed by the host when the device lacks doubles: some
+// compilers (Apple's) define cl_khr_fp64 anyway and then treat double as float
+#if defined(cl_khr_fp64) && !defined(DANU_NO_FP64)
 #pragma OPENCL EXTENSION cl_khr_fp64 : enable
 #define DANU_HAVE_POWF 1
 #endif

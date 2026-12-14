@@ -21,6 +21,22 @@
 #include "opencl_acc_source.h"
 #include "opencl_swe_source.h"
 
+
+// the build options for a device: Danu's, plus -DDANU_NO_FP64=1 without doubles
+static std::string danu_cl_build_options(cl_device_id dev)
+{
+	std::string o = "-cl-std=CL1.2 -cl-fp32-correctly-rounded-divide-sqrt";
+	size_t n = 0;
+	std::string ext;
+	if (clGetDeviceInfo(dev, CL_DEVICE_EXTENSIONS, 0, NULL, &n) == CL_SUCCESS && n > 0)
+	{
+		ext.assign(n, '\0');
+		clGetDeviceInfo(dev, CL_DEVICE_EXTENSIONS, n, &ext[0], NULL);
+	}
+	if (ext.find("cl_khr_fp64") == std::string::npos) o += " -DDANU_NO_FP64=1";
+	return o;
+}
+
 namespace {
 
 std::string info_str(cl_device_id d, cl_device_info what)
@@ -38,7 +54,7 @@ bool builds(cl_context ctx, cl_device_id dev, const char *src, std::string &log)
 	cl_int e;
 	cl_program p = clCreateProgramWithSource(ctx, 1, &src, NULL, &e);
 	if (e != CL_SUCCESS) { log = "clCreateProgramWithSource failed"; return false; }
-	e = clBuildProgram(p, 1, &dev, "-cl-std=CL1.2 -cl-fp32-correctly-rounded-divide-sqrt", NULL, NULL);
+	e = clBuildProgram(p, 1, &dev, danu_cl_build_options(dev).c_str(), NULL, NULL);
 	if (e != CL_SUCCESS)
 	{
 		size_t n = 0;
@@ -103,8 +119,8 @@ int danu_print_devices()
 				printf("  memory              %.1f GB, largest buffer %.1f GB\n", gmem / 1073741824.0, maxalloc / 1073741824.0);
 				printf("  float divide, sqrt  %s\n", rounded ? "correctly rounded" : "NOT correctly rounded");
 				printf("  doubles             %s\n", fp64 ? "yes" : "no");
-				printf("  Danu can run on it  %s\n", rounded ? "yes (single-precision build only)" : "NO: divide and sqrt are not CPU-exact");
 				printf("  ACC bit-identical to the CPU  %s\n", (rounded && fp64) ? "yes" : "no (needs doubles for the power function; results differ in the last bits)");
+				bool usable = false;
 				if (rounded)
 				{
 					cl_int e;
@@ -118,10 +134,13 @@ int danu_print_devices()
 						bool s = builds(ctx, d, danu_opencl_swe_source, log);
 						printf("  FV1/FV2/DG2 kernels build  %s\n", s ? "yes" : "NO");
 						if (!s) printf("%s\n", log.c_str());
+						usable = a && s;
 						clReleaseContext(ctx);
 					}
 					else printf("  clCreateContext failed (%d)\n", (int)e);
 				}
+				printf("  Danu can run on it  %s\n", usable ? "yes (single-precision build only)"
+					: rounded ? "NO: the kernels do not build" : "NO: divide and sqrt are not CPU-exact");
 				printf("\n");
 			}
 		}
