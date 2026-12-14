@@ -207,6 +207,15 @@ target_link_libraries(generateDG2start PRIVATE lisflood-base)
 add_executable(DG2downscale postprocess/DG2downscale.cpp)
 target_link_libraries(DG2downscale PRIVATE lisflood-base)
 
+# Danu: no fused multiply-add in the CPU solvers, whatever the compiler's default
+# (2026-12-14). GCC in ISO mode already does not fuse; Clang's default fuses
+# a*b + c within a statement, which on Apple Silicon (FMA in the base
+# instruction set) changes the last bit and makes the CPU differ from the
+# Linux results and from the GPU kernels, which do not fuse either.
+if (NOT MSVC)
+	target_compile_options(lisflood-base INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-ffp-contract=off>)
+endif()
+
 find_package(OpenMP)
 if (OpenMP_CXX_FOUND)
 	target_link_libraries(lisflood-base INTERFACE OpenMP::OpenMP_CXX)
