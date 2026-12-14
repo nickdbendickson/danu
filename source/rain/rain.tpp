@@ -1,3 +1,4 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-14: update_H compiles without NetCDF.
 #include "rain.h"
 #include "../lisflood2/file_tool.h"
 #include "../utility.h"
@@ -161,11 +162,13 @@ void DynamicRain<Allocator>::update_H
     Arrays *Arrptr
 )
 {
+    // Danu: declared outside the NetCDF block, which is the only thing that
+    // sets it, so a build without NetCDF compiles this file too (2026-12-14)
+    NUMERIC_TYPE total_rain_mass = C(0.0);
 #if _NETCDF == 1
     if (!enabled_) return;
 
     update_time(Solverptr->t);
-    NUMERIC_TYPE total_rain_mass = C(0.0);
 #pragma omp parallel for reduction (+:total_rain_mass)
 	for (int j=0; j<Parptr->ysz; j++)
 	{

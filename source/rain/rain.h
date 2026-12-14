@@ -1,3 +1,4 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-14: enabled_ starts false.
 #pragma once
 #include "../lisflood.h"
 #include "../geometry.h"
@@ -111,7 +112,7 @@ public:
     ~DynamicRain();
 
 private:
-    bool enabled_;
+    bool enabled_ = false; // Danu: the stub (no NetCDF) never sets it
     NetCDFVariable netcdf_;
     Geometry geometry_;
     Allocator allocator_;

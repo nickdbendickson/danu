@@ -1,3 +1,4 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-14: rain reader chosen by _NETCDF.
 //
 // LISFLOOD-FP Metal FV1 Solver - Implementation
 // Objective-C++ for Metal API access
@@ -7,7 +8,11 @@
 
 #include "metal_fv1_simulate.h"
 #include "../../rain/rain.h"
+#if _NETCDF == 1
 #include "../../rain/rain.tpp"
+#else
+#include "../../rain/rain_stub.tpp" // Danu: a build without NetCDF has no rain reader
+#endif
 #include "../../swe/fv1.h"              // CPU FV1 solver functions
 #include "../../swe/fv1/modifiedvars.h" // initialise_Zstar
 #include "../../swe/output.h"           // write_mass_stats, write_solution
