@@ -23,6 +23,8 @@ BIN=$1
 [ -x "$BIN" ] || { sed -n '2,20p' "$0"; exit 2; }
 WORK=${WORK:-$PWD/check_work}; export WORK
 CASES=fv1,T01,T02,T03,T031
+# T030 reads a NetCDF rain grid: DANU_NO_NETCDF=1 leaves it out (builds without NetCDF)
+RAINCASE=T030; [ -n "$DANU_NO_NETCDF" ] && RAINCASE=
 fail=0
 mkdir -p "$WORK"
 
@@ -46,12 +48,18 @@ suite() {
 
 # the reference is labelled LNX; GPU=none runs the stock CPU solver
 suite "GPU=none" "$BIN" LNX acc $CASES
-suite "GPU=none" "$BIN" LNX fv1,dg2 $CASES,T030
-for s in acc fv1 dg2; do
-  bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_$s.md5" 2>&1 | grep -v ': OK$' | wc -l)
-  if [ "$bad" = 0 ]; then echo "ok    $s CPU matches the reference checksums"
-  else echo "FAIL  $s CPU: $bad reference checksums differ"; fail=1; fi
-done
+suite "GPU=none" "$BIN" LNX fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
+# the checksums are those of stock 8.3 built with glibc on x86-64 Linux: other
+# platforms' maths libraries round pow and cbrt differently
+if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ]; then
+  for s in acc fv1 dg2; do
+    bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_$s.md5" 2>&1 | grep -v ': OK$' | wc -l)
+    if [ "$bad" = 0 ]; then echo "ok    $s CPU matches the reference checksums"
+    else echo "FAIL  $s CPU: $bad reference checksums differ"; fail=1; fi
+  done
+else
+  echo "skip  reference checksums (they are for x86-64 Linux)"
+fi
 
 same() {  # label dir-label: files of every case equal to the LNX run, bar .mass
   d=0
@@ -72,7 +80,7 @@ grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_CK/run.log" || { echo
 
 for dev in cpu opencl; do
   lab=D$dev
-  suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1,dg2 $CASES,T030
+  suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
   suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1 T01r
   if python3 "$HERE/check_tolerances.py" "$WORK/out" LNX $lab > "$WORK/tol_$dev.txt"
   then echo "ok    FV1 and DG2 on the Danu $dev device are within tests/tolerances.txt of the CPU"
