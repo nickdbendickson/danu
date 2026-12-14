@@ -17,7 +17,9 @@ Each run is the whole lisflood process (start-up, input, output included),
 repeated REPEAT times; the table gives the fastest and the median, the time
 steps, and Mcell-steps/s (cells x steps / fastest time), which compares cases
 of different size. Inputs come from run_suite.sh, which also makes each run's
-.par file; so the numbers are for the same runs the tests check. Keep OMP
+.par file; so the numbers are for the same runs the tests check. DANU_SWE_BACKEND
+and DANU_ACC_BACKEND in your environment are ignored (the config sets them);
+DANU_OPENCL_DEVICE is passed through. Keep OMP
 threads, power and thermal state the same between runs you compare.
 """
 import os
@@ -102,7 +104,11 @@ def main(argv):
             solver, backend = cfg.split(":")
             extra, gpu = env_for(solver, backend)
             label = "B_%s_%s" % (solver, backend)
-            env = dict(os.environ, WORK=work, GPU=gpu, **extra)
+            # the back end is the config's alone: a DANU_*_BACKEND already in the
+            # caller's environment would silently move every run to that device
+            base = {k: v for k, v in os.environ.items()
+                    if k not in ("DANU_SWE_BACKEND", "DANU_ACC_BACKEND")}
+            env = dict(base, WORK=work, GPU=gpu, **extra)
             r = subprocess.run(["sh", os.path.join(HERE, "run_suite.sh"), binary, label, solver, case],
                                env=env, capture_output=True, text=True)
             res = [l for l in r.stdout.splitlines() if l.startswith("RESULT")]
