@@ -322,3 +322,14 @@ if (DANU_LTO AND NOT CMAKE_CUDA_COMPILER AND NOT APPLE AND NOT WIN32 AND CMAKE_B
 		message(STATUS "Danu: link-time optimisation on")
 	endif()
 endif()
+
+# Danu: CPU instruction set (2026-12-14). -DDANU_MARCH=native (or x86-64-v3, ...)
+# lets the compiler use AVX2 and friends for the CPU solvers. Fused multiply-add
+# would change the last bit, which ACC is sensitive to, so contraction stays off
+# (the checks in tests/check_backends.sh still pass byte for byte). ACC is about
+# 30 % faster on T05; FV1 is unchanged. The binary then needs that CPU.
+set(DANU_MARCH "" CACHE STRING "-march for lisflood (native, x86-64-v3, ...); empty: the compiler's default")
+if (DANU_MARCH AND NOT MSVC AND NOT APPLE)
+	target_compile_options(lisflood PRIVATE -march=${DANU_MARCH} -ffp-contract=off)
+	message(STATUS "Danu: -march=${DANU_MARCH} -ffp-contract=off")
+endif()
