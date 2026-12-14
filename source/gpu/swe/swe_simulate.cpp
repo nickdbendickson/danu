@@ -1,4 +1,4 @@
-// Danu (GPL-3.0), 2026-12-08: the host side of FV2 and DG2 on the
+// Danu (GPL-3.0), 2026-12-08 (FV1 added 2026-12-13): the host side of FV2, DG2 and FV1 on the
 // shared-kernel devices. It follows lis::cuda::fv2::Simulation::run and
 // lis::cuda::dg2::Simulation::run of LF 8.3 (cuda_fv2_simulate.cu,
 // cuda_dg2_simulate.cu, which differ only in the DEM, the start slopes and
@@ -13,12 +13,17 @@
 #include "../../cuda/stats.h"
 #include "../../cuda/sample.h"
 #include "../../cuda/ghostraster.h"
+#include "../../rain/rain.h"
+#include "../../rain/Rainfall_uniform.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <string>
 #include <vector>
+
+static_assert(DANU_SWE_FV2 == DSW_SCHEME_FV2 && DANU_SWE_DG2 == DSW_SCHEME_DG2
+	&& DANU_SWE_FV1 == DSW_SCHEME_FV1, "scheme numbers");
 
 namespace {
 
@@ -94,15 +99,31 @@ static void load_slope(const char *base, const char *suffix, std::vector<NUMERIC
 	fclose(file);
 }
 
-bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solver &solver, int verbose)
+bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Solver &solver, int verbose)
 {
 	using namespace danu::swe;
 	std::string why;
-	const char *SN = dg2 ? "DG2" : "FV2";
-	if (states.dynamicrainfall == ON || states.rainfall == ON || states.rainfallmask == ON)
+	const bool dg2 = (scheme == DSW_SCHEME_DG2);
+	const bool fv1 = (scheme == DSW_SCHEME_FV1);
+	const char *SN = dg2 ? "DG2" : fv1 ? "FV1" : "FV2";
+#ifdef METAL_ENABLED
+	// 8.3's own Metal FV1 runs on the Apple GPU unless a Danu device is named
+	if (fv1 && !getenv("DANU_SWE_BACKEND")) return false;
+#endif
+	// Rain on the devices: a NetCDF rain grid (FV1, FV2, DG2, as in 8.3's CUDA
+	// solvers) or, for FV1 only, one uniform rate from a time series.
+	const bool grid_rain = (strlen(filenames.dynamicrainfilename) > 0);
+	const bool uniform_rain = (states.rainfall == ON && fv1);
+	const char *no_rain = NULL;
+	if (states.rainfallmask == ON) no_rain = "distributed rainfall masks are";
+	else if (states.rainfall == ON && !fv1) no_rain = "uniform rainfall is";
+#if _NETCDF != 1
+	else if (grid_rain) no_rain = "dynamic rainfall (this build has no NetCDF) is";
+#endif
+	if (no_rain)
 	{
 		if (states.cuda == ON || getenv("DANU_SWE_BACKEND"))
-			printf("Danu %s: rainfall is not on the Danu devices yet; running LF's CPU %s\n", SN, SN);
+			printf("Danu %s: %s not on the Danu devices; running LF's CPU %s\n", SN, no_rain, SN);
 		return false;
 	}
 	if (states.checkpoint == ON)
@@ -177,7 +198,7 @@ bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solve
 	P.nodata_elevation = pars.nodata_elevation;
 	P.KrivodonovaThresh = solver.krivodonova_threshold;
 	P.drain = pars.drain_nodata ? 1 : 0;
-	P.scheme = dg2 ? DSW_SCHEME_DG2 : DSW_SCHEME_FV2;
+	P.scheme = scheme;
 
 	// Zstar_x / Zstar_y (initialise_Zstar_x/_y)
 	std::vector<R> Zx(n, C(0.0)), Zy(n, C(0.0));
@@ -262,6 +283,19 @@ bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solve
 		if (pst[k] == DSW_HVAR3 || pst[k] == DSW_QVAR5) ps_var = true;
 	}
 
+	// rain (cuda_fv2_simulate.cu: DynamicRain; cuda_fv1_simulate.cu adds a
+	// uniform rate)
+	DynamicRain<> rain(filenames.dynamicrainfilename, verbose);
+	Rainfall_uniform rainfall_uniform(C(0.0));
+	const int rain_cells = rain.enabled() ? rain.geometry().xsz * rain.geometry().ysz : 0;
+	P.tly = geometry.tly;
+	if (rain.enabled())
+	{
+		P.rain_xsz = rain.geometry().xsz; P.rain_ysz = rain.geometry().ysz;
+		P.rain_dx = rain.geometry().dx; P.rain_dy = rain.geometry().dy;
+		P.rain_tly = rain.geometry().tly;
+	}
+
 	// device buffers
 	const size_t F = sizeof(R);
 	const int nseg = (n + DSW_SEG - 1) / DSW_SEG;
@@ -270,7 +304,7 @@ bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solve
 	ok = ok && dev->alloc(B_MAN, (P.has_manning ? n : 1)*F);
 	ok = ok && dev->alloc(B_BCT, nbcs*sizeof(int)) && dev->alloc(B_BCV, nbcs*F);
 	ok = ok && dev->alloc(B_U1, 9*n*F) && dev->alloc(B_UX, 9*n*F) && dev->alloc(B_UINT, 9*n*F);
-	ok = ok && dev->alloc(B_OUTDUMMY, F) && dev->alloc(B_F, 3*n*F);
+	ok = ok && dev->alloc(B_OUTDUMMY, F) && dev->alloc(B_F, (fv1 ? 5 : 3)*n*F);
 	ok = ok && dev->alloc(B_MIN, nbcs*F) && dev->alloc(B_MOUT, nbcs*F);
 	ok = ok && dev->alloc(B_CIN, nbcs*F) && dev->alloc(B_COUT, nbcs*F);
 	ok = ok && dev->alloc(B_PSIDX, psidx.size()*sizeof(int)) && dev->alloc(B_PST, pst.size()*sizeof(int));
@@ -280,6 +314,7 @@ bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solve
 	ok = ok && dev->alloc(B_MAXH, n*F) && dev->alloc(B_SEG, nseg*F);
 	ok = ok && dev->alloc(B_DEM1X, (dg2 ? n : 1)*F) && dev->alloc(B_DEM1Y, (dg2 ? n : 1)*F);
 	ok = ok && dev->alloc(B_SLOPES, (dg2 ? 8*n : 1)*F) && dev->alloc(B_HMAX, F);
+	ok = ok && dev->alloc(B_RAIN, (rain_cells > 0 ? rain_cells : 1)*F);
 	if (!ok)
 	{
 		printf("Danu %s: could not allocate the device buffers\n", SN);
@@ -396,6 +431,9 @@ bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solve
 	int snap_counter = pars.SaveNo;
 	std::vector<R> sH(n), sHU(n), sHV(n);
 
+	// the flow buffer the step starts from; FV1 writes its result to the other
+	int cur = B_U1, oth = B_UINT;
+
 	time_t loop_start;
 	time(&loop_start);
 
@@ -418,13 +456,27 @@ bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solve
 		}
 		// point sources with the previous step's dt, then accumulate_mass
 		P.dt = dt;
-		if (nps > 0) run1(DSW_K_PS, B_U1);
+		if (rain.enabled())
+		{
+			rain.update_time(solver.t);
+			dev->write(B_RAIN, rain.data(), rain_cells*F);
+			P.rain_mode = 1;
+			run1(DSW_K_RAIN, cur);
+		}
+		if (uniform_rain)
+		{
+			rainfall_uniform.update_rainfall(filenames.rainfilename, solver.t);
+			P.rain_mode = 2;
+			P.rain_rate = rainfall_uniform.value;
+			run1(DSW_K_RAIN, cur);
+		}
+		if (nps > 0) run1(DSW_K_PS, cur);
 		cumulative_time += dt;
 
-		run1(DSW_K_GHOST, B_U1);
+		run1(DSW_K_GHOST, cur);
 		if (adaptive)
 		{
-			run1(DSW_K_DTSEG, B_U1);
+			run1(DSW_K_DTSEG, cur);
 			dev->read(B_SEG, seg.data(), nseg*F);
 			R m = seg[0];
 			for (int k = 1; k < nseg; k++) m = FMIN(m, seg[k]);
@@ -436,40 +488,59 @@ bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solve
 		solver.itCount++;
 		P.dt = dt;
 
-		// Solver::update_flow_variables (fv2 and dg2)
-		if (friction) run1(DSW_K_FRICTION, B_U1);
-		if (dg2 && pars.limit_slopes)
+		if (fv1)
 		{
-			run1(DSW_K_HMAX_SEG, B_U1);
-			run1(DSW_K_HMAX_FIN, B_U1);
+			// cuda::fv1::Solver::update_flow_variables: friction, then both
+			// sweeps from the old state, the second adding to the first's
+			if (friction)
+			{
+				run1(DSW_K_FRICTION, cur);
+				run1(DSW_K_GHOST, cur);
+			}
+			P.stage = 1;
+			run1(DSW_K_FACE_X, cur);
+			run(DSW_K_CELL_X, cur, cur, cur, B_UX);
+			run1(DSW_K_FACE_Y, cur);
+			run(DSW_K_CELL_Y, cur, B_UX, B_UX, oth);
+			int t = cur; cur = oth; oth = t;
 		}
-		run1(DSW_K_GHOST, B_U1);
-		limit(B_U1);
-		P.stage = 1;
-		run1(DSW_K_FACE_X, B_U1);
-		P.kind = 1; run(DSW_K_CELL_X, B_U1, B_U1, B_U1, B_UX);
-		run1(DSW_K_FACE_Y, B_U1);
-		P.kind = 2; run(DSW_K_CELL_Y, B_U1, B_UX, B_UX, B_UINT);
-		run1(DSW_K_ZERO_DIS, B_UINT);
+		else
+		{
+			// Solver::update_flow_variables (fv2 and dg2)
+			if (friction) run1(DSW_K_FRICTION, cur);
+			if (dg2 && pars.limit_slopes)
+			{
+				run1(DSW_K_HMAX_SEG, cur);
+				run1(DSW_K_HMAX_FIN, cur);
+			}
+			run1(DSW_K_GHOST, cur);
+			limit(cur);
+			P.stage = 1;
+			run1(DSW_K_FACE_X, cur);
+			P.kind = 1; run(DSW_K_CELL_X, cur, cur, cur, B_UX);
+			run1(DSW_K_FACE_Y, cur);
+			P.kind = 2; run(DSW_K_CELL_Y, cur, B_UX, B_UX, B_UINT);
+			run1(DSW_K_ZERO_DIS, B_UINT);
 
-		run1(DSW_K_GHOST, B_UINT);
-		limit(B_UINT);
-		P.stage = 2;
-		run1(DSW_K_FACE_X, B_UINT);
-		P.kind = 3; run(DSW_K_CELL_X, B_UINT, B_U1, B_UINT, B_UX);
-		run1(DSW_K_FACE_Y, B_UINT);
-		P.kind = 4; run(DSW_K_CELL_Y, B_UINT, B_UX, B_UX, B_U1);
-		run1(DSW_K_ZERO_DIS, B_U1);
+			run1(DSW_K_GHOST, B_UINT);
+			limit(B_UINT);
+			P.stage = 2;
+			run1(DSW_K_FACE_X, B_UINT);
+			P.kind = 3; run(DSW_K_CELL_X, B_UINT, cur, B_UINT, B_UX);
+			run1(DSW_K_FACE_Y, B_UINT);
+			P.kind = 4; run(DSW_K_CELL_Y, B_UINT, B_UX, B_UX, cur);
+			run1(DSW_K_ZERO_DIS, cur);
+		}
 
-		if (P.drain) run1(DSW_K_DRAIN, B_U1);
-		run1(DSW_K_ACCUM, B_U1);
+		if (P.drain) run1(DSW_K_DRAIN, cur);
+		run1(DSW_K_ACCUM, cur);
 		cumulative_time += dt;
-		run1(DSW_K_MAXH, B_U1);
+		run1(DSW_K_MAXH, cur);
 
 		if (stats.need_to_write(solver.t))
 		{
 			dev->host_begin();
-			R *U1 = (R *)dev->ptr(B_U1);
+			R *U1 = (R *)dev->ptr(cur);
 			if (sampling)
 			{
 				// sample (cuda_sample.cu)
@@ -495,9 +566,9 @@ bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solve
 				sample_buf_idx++;
 			}
 			dev->host_end();
-			run1(DSW_K_ZERO_GHOST, B_U1);
+			run1(DSW_K_ZERO_GHOST, cur);
 			dev->host_begin();
-			U1 = (R *)dev->ptr(B_U1);
+			U1 = (R *)dev->ptr(cur);
 			// StatsCollector::create_entry
 			const R *Hp = U1 + DSW_H*n;
 			R vol = C(0.0);
@@ -553,7 +624,7 @@ bool danu_swe_run(bool dg2, Fnames &filenames, States &states, Pars &pars, Solve
 		if (solver.t >= snap_next)
 		{
 			dev->host_begin();
-			const R *U1 = (const R *)dev->ptr(B_U1);
+			const R *U1 = (const R *)dev->ptr(cur);
 			memcpy(sH.data(), U1 + DSW_H*n, n*F);
 			memcpy(sHU.data(), U1 + DSW_HU*n, n*F);
 			memcpy(sHV.data(), U1 + DSW_HV*n, n*F);

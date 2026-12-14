@@ -1,6 +1,7 @@
 // Danu (GPL-3.0), 2026-12-08: one entry point for every DG2 kernel (see
 // fv2_dispatch.h). The arguments are FV2's 24 and four more:
 //  24 DEM1x   25 DEM1y   26 S (slope copy, 8 planes)   27 hmax (1 value)
+//  28 rain (the rain grid, for rain_mode 1)
 #pragma once
 #include "dg2_kernels.h"
 #include "swe_shared.h"
@@ -17,7 +18,7 @@ DSW_FN void dsw_dg2_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 	DSW_DEV NUMERIC_TYPE *dinst, DSW_DEV NUMERIC_TYPE *dcum,
 	DSW_DEV NUMERIC_TYPE *maxH, DSW_DEV NUMERIC_TYPE *seg,
 	DSW_CDEV NUMERIC_TYPE *Z1x, DSW_CDEV NUMERIC_TYPE *Z1y,
-	DSW_DEV NUMERIC_TYPE *S, DSW_DEV NUMERIC_TYPE *hmax)
+	DSW_DEV NUMERIC_TYPE *S, DSW_DEV NUMERIC_TYPE *hmax, DSW_CDEV NUMERIC_TYPE *rain)
 {
 	const int kid = P.kid;
 	const int interior = (gx < P.xsz && gy < P.ysz);
@@ -106,6 +107,6 @@ DSW_FN void dsw_dg2_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 	else
 	{
 		dsw_shared_dispatch(gx, gy, P, DEM, U, mfin, mfout, cin, cout, psidx, pst, psv,
-			pscin, pscout, dinst, dcum, maxH, seg);
+			pscin, pscout, dinst, dcum, maxH, seg, rain);
 	}
 }

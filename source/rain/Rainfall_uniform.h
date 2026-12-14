@@ -1,12 +1,16 @@
 #pragma once
 
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-13: nothing here needs
+// CUDA, so the Danu devices use it too.
+#ifdef CUDA
 #include "cuda_runtime.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../lisflood.h"
+#include "../lisflood.h"
 
 typedef struct Rainfall_uniform
 {

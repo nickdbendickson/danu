@@ -43,12 +43,12 @@ public:
 		R *dinst = (R *)buf[B_DINST], *dcum = (R *)buf[B_DCUM];
 		R *maxH = (R *)buf[B_MAXH], *seg = (R *)buf[B_SEG];
 		R *Z1x = (R *)buf[B_DEM1X], *Z1y = (R *)buf[B_DEM1Y];
-		R *S = (R *)buf[B_SLOPES], *hmax = (R *)buf[B_HMAX];
+		R *S = (R *)buf[B_SLOPES], *hmax = (R *)buf[B_HMAX], *rain = (R *)buf[B_RAIN];
 		const bool dg2 = (P.scheme == DSW_SCHEME_DG2);
 #define DSW_CALL(X, Y) do { if (dg2) dsw_dg2_dispatch(X, Y, P, DEM, Zx, Zy, man, bct, bcv, U, A, B, OUT, F, \
-	mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg, Z1x, Z1y, S, hmax); \
+	mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg, Z1x, Z1y, S, hmax, rain); \
 	else dsw_fv2_dispatch(X, Y, P, DEM, Zx, Zy, man, bct, bcv, U, A, B, OUT, F, \
-	mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg); } while (0)
+	mfin, mfout, cin, cout, psidx, pst, psv, pscin, pscout, dinst, dcum, maxH, seg, rain); } while (0)
 		if (gy <= 1)
 		{
 			// one-dimensional kernels: point sources (one thread), ghosts, sums

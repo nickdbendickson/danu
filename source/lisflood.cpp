@@ -22,6 +22,7 @@ Tel: +44-117-928-9108, Fax: +44-117-928-7878
 #include "swe/fv1.h"
 #include "swe/dg2.h"
 #include "gpu/swe/swe_simulate.h"
+#include "gpu/danu_info.h"
 #ifdef CUDA
 	#include "cuda/acc/cuda_acc_simulate.cuh"													
 	#include "cuda/fv1/cuda_fv1_simulate.cuh"
@@ -291,6 +292,9 @@ int main(int argc, char *argv[])
 	// if user only wants to know the version then exit
 	for (i = 1; i < argc; i++) if (!strcmp(argv[i], "-version")) return(0);
 
+	// Danu: -devices lists the GPU devices and what Danu can do on each
+	for (i = 1; i < argc; i++) if (!strcmp(argv[i], "-devices")) return danu_print_devices();
+
 	for (i = 1; i < argc; i++) if (!strcmp(argv[i], "-compare_results"))
 	{
 		char compare_results_dir1[512];
@@ -461,10 +465,11 @@ int main(int argc, char *argv[])
 	}
 #endif
 
-	// Danu: FV2 / DG2 on a Danu device (GPU via the cuda keyword, or
+	// Danu: FV1 / FV2 / DG2 on a Danu device (GPU via the cuda keyword, or
 	// DANU_SWE_BACKEND=cpu|opencl|metal); otherwise LF's CPU solvers below
-	if ((Statesptr->fv2 == ON || Statesptr->dg2 == ON)
-			&& danu_swe_run(Statesptr->dg2 == ON, ParFp, SimStates, Params, ParSolver, verbosemode))
+	if ((Statesptr->fv1 == ON || Statesptr->fv2 == ON || Statesptr->dg2 == ON)
+			&& danu_swe_run(Statesptr->dg2 == ON ? DANU_SWE_DG2 : Statesptr->fv1 == ON ? DANU_SWE_FV1 : DANU_SWE_FV2,
+				ParFp, SimStates, Params, ParSolver, verbosemode))
 		return 0;
 
 	// Dammask needs to be read after LoadDEM and before SGC FEOL
@@ -779,6 +784,17 @@ int main(int argc, char *argv[])
 
 	//start simulation
 	time(&ParSolver.time_start);
+	// Danu: 8.3's CPU FV1, FV2 and DG2 solvers read a uniform "rainfall" file but
+	// never apply it (only dynamic rain, and the CUDA, Metal and Danu-device FV1)
+	{
+		bool gpu_fv1 = false;
+#ifdef METAL_ENABLED
+		gpu_fv1 = (Statesptr->fv1 == ON && Statesptr->cuda == ON && metal_is_available());
+#endif
+		if (Statesptr->rainfall == ON && (Statesptr->fv1 == ON || Statesptr->fv2 == ON || Statesptr->dg2 == ON) && !gpu_fv1)
+			printf("\nWARNING: the CPU FV1, FV2 and DG2 solvers do not apply uniform rainfall (the rainfall keyword): no rain is added.\n"
+				"         Use dynamicrainfile, or FV1 on a Danu device (cuda keyword).\n\n");
+	}
 	if (Statesptr->SGC == ON) // SGC output
 	{
 		Fast_MainStart(Fnameptr, &Fps, Statesptr, Parptr, Solverptr, BCptr, Stageptr, CSTypePtr, Arrptr, SGCptr, ChannelSegmentsVecPtr, Damptr, verbosemode); //Damptr added by FEOL

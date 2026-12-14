@@ -191,7 +191,7 @@ endif()
 # Danu: FV2 and DG2 on the shared-kernel devices (CPU, OpenCL, Metal; gpu/swe),
 # 2026-12-08. Without CUDA, LF's host-side CUDA output code (io, stats,
 # sample, ghostraster) is built for it.
-target_sources(lisflood PRIVATE gpu/swe/swe_simulate.cpp gpu/swe/swe_device_cpu.cpp)
+target_sources(lisflood PRIVATE gpu/swe/swe_simulate.cpp gpu/swe/swe_device_cpu.cpp gpu/danu_info.cpp)
 if (NOT CMAKE_CUDA_COMPILER)
 	target_sources(lisflood PRIVATE cuda/ghostraster.cpp cuda/io.cpp cuda/sample.cpp cuda/stats.cpp)
 endif()
@@ -277,6 +277,7 @@ if (DANU_OPENCL)
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/danu_powf.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_common.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_kernels.h
+			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv1_kernels.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_dispatch.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_shared.h
 			${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/dg2_kernels.h
@@ -290,6 +291,7 @@ if (DANU_OPENCL)
 				-DCOMMON=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_common.h
 				-DBODIES=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_kernels.h
 				-DBODIES2=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/dg2_kernels.h
+				-DBODIES3=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv1_kernels.h
 				-DSHARED=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/swe_shared.h
 				-DDISPATCH=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/fv2_dispatch.h
 				-DDISPATCH2=${CMAKE_CURRENT_SOURCE_DIR}/gpu/swe/dg2_dispatch.h
@@ -301,8 +303,22 @@ if (DANU_OPENCL)
 		target_include_directories(lisflood PRIVATE ${CMAKE_BINARY_DIR})
 		target_link_libraries(lisflood PRIVATE OpenCL::OpenCL)
 		target_compile_definitions(lisflood PRIVATE OPENCL_ENABLED)
-		message(STATUS "Danu: building the OpenCL back ends for ACC, FV2 and DG2")
+		message(STATUS "Danu: building the OpenCL back ends for ACC, FV1, FV2 and DG2")
 	else()
 		message(STATUS "Danu: OpenCL not found; building without the OpenCL back end")
+	endif()
+endif()
+
+# Danu: link-time optimisation of the CPU solvers (2026-12-13). Results are
+# bit-identical (tests/check_backends.sh checks the reference checksums); FV1
+# runs about 10 % and ACC about 3 % faster on T05. Off with -DDANU_LTO=OFF; not
+# for CUDA, Apple or Windows builds (MinGW loses omp_get_thread_num at link).
+option(DANU_LTO "Link-time optimisation of lisflood in Release builds" ON)
+if (DANU_LTO AND NOT CMAKE_CUDA_COMPILER AND NOT APPLE AND NOT WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Release")
+	include(CheckIPOSupported)
+	check_ipo_supported(RESULT DANU_IPO_OK OUTPUT DANU_IPO_MSG LANGUAGES CXX)
+	if (DANU_IPO_OK)
+		set_property(TARGET lisflood PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
+		message(STATUS "Danu: link-time optimisation on")
 	endif()
 endif()

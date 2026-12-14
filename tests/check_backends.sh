@@ -6,27 +6,52 @@
 # BIN must be the single-precision build (config.float.cmake) with OpenCL
 # found at build time and an OpenCL device installed (PoCL will do).
 #
-#  1. ACC on the CPU gives the bytes in tests/reference/linux_float_acc.md5
+#  1. ACC, FV1 and DG2 on the CPU give the bytes in tests/reference/linux_float_*.md5
 #  2. ACC on the CPU reference back end (DANU_ACC_BACKEND=cpuloop) and on the
 #     OpenCL back end (DANU_ACC_BACKEND=opencl, and the cuda keyword) writes
 #     the same files as the stock CPU loops
-#  3. tests/quick_test.sh with GPU=danu passes on the Danu CPU and OpenCL
+#  3. FV1 and DG2 on the Danu CPU and OpenCL devices are within
+#     tests/tolerances.txt of the CPU solvers (check_tolerances.py)
+#  4. rain: T030 (a NetCDF rain grid) on the devices against the CPU solvers, and
+#     FV1 uniform rain on a device (T01r)
+#  5. tests/quick_test.sh with GPU=danu passes on the Danu CPU and OpenCL
 #     devices, and both write the same files
 #
 # Needs a case directory it can write to: WORK (default ./check_work).
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN=$1
-[ -x "$BIN" ] || { sed -n '2,15p' "$0"; exit 2; }
+[ -x "$BIN" ] || { sed -n '2,20p' "$0"; exit 2; }
 WORK=${WORK:-$PWD/check_work}; export WORK
 CASES=fv1,T01,T02,T03,T031
 fail=0
 mkdir -p "$WORK"
 
+: > "$WORK.log"
+# suite "VAR=value ..." BIN LABEL SOLVERS CASES: run_suite.sh with those
+# variables in its environment. They go through env(1), because whether a
+# prefix assignment to a shell function reaches the commands it starts is
+# unspecified in POSIX. run_suite.sh always exits 0; its RESULT lines carry
+# each run's status.
+suite() {
+  envs=$1; shift
+  out=$(env $envs "$HERE/run_suite.sh" "$@" 2>&1); echo "$out" >> "$WORK.log"
+  bad=$(echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | wc -l)
+  n=$(echo "$out" | grep -c '^RESULT')
+  if [ "$bad" != 0 ] || [ "$n" = 0 ]; then
+    echo "FAIL  run_suite.sh $2 $3: $bad of $n runs failed or none ran"
+    echo "$out" | grep '^RESULT' | grep -v ' rc=0 ' | sed 's/^/      /'
+    fail=1
+  fi
+}
+
 # the reference is labelled LNX; GPU=none runs the stock CPU solver
-GPU=none "$HERE/run_suite.sh" "$BIN" LNX acc $CASES > "$WORK.log" 2>&1
-bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_acc.md5" 2>&1 | grep -v ': OK$' | wc -l)
-if [ "$bad" = 0 ]; then echo "ok    ACC CPU matches the reference checksums"
-else echo "FAIL  ACC CPU: $bad reference checksums differ"; fail=1; fi
+suite "GPU=none" "$BIN" LNX acc $CASES
+suite "GPU=none" "$BIN" LNX fv1,dg2 $CASES,T030
+for s in acc fv1 dg2; do
+  bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_$s.md5" 2>&1 | grep -v ': OK$' | wc -l)
+  if [ "$bad" = 0 ]; then echo "ok    $s CPU matches the reference checksums"
+  else echo "FAIL  $s CPU: $bad reference checksums differ"; fail=1; fi
+done
 
 same() {  # label dir-label: files of every case equal to the LNX run, bar .mass
   d=0
@@ -37,15 +62,21 @@ same() {  # label dir-label: files of every case equal to the LNX run, bar .mass
   done
   [ $d = 0 ] && echo "ok    ACC $2 matches the CPU" || { echo "FAIL  ACC $2 differs from the CPU"; fail=1; }
 }
-DANU_ACC_BACKEND=cpuloop GPU=none "$HERE/run_suite.sh" "$BIN" CL acc $CASES >> "$WORK.log" 2>&1
+suite "DANU_ACC_BACKEND=cpuloop GPU=none" "$BIN" CL acc $CASES
 same CL "CPU reference back end"
-DANU_ACC_BACKEND=opencl GPU=none "$HERE/run_suite.sh" "$BIN" OC acc $CASES >> "$WORK.log" 2>&1
+suite "DANU_ACC_BACKEND=opencl GPU=none" "$BIN" OC acc $CASES
 same OC "OpenCL back end"
-GPU=cuda "$HERE/run_suite.sh" "$BIN" CK acc $CASES >> "$WORK.log" 2>&1
+suite "GPU=cuda" "$BIN" CK acc $CASES
 same CK "OpenCL back end (cuda keyword)"
 grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_CK/run.log" || { echo "FAIL  the cuda keyword did not reach OpenCL"; fail=1; }
 
 for dev in cpu opencl; do
+  lab=D$dev
+  suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1,dg2 $CASES,T030
+  suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1 T01r
+  if python3 "$HERE/check_tolerances.py" "$WORK/out" LNX $lab > "$WORK/tol_$dev.txt"
+  then echo "ok    FV1 and DG2 on the Danu $dev device are within tests/tolerances.txt of the CPU"
+  else echo "FAIL  FV1/DG2 on the Danu $dev device are outside tests/tolerances.txt"; cat "$WORK/tol_$dev.txt"; fail=1; fi
   if GPU=danu DANU_SWE_BACKEND=$dev WORK="$WORK/q_$dev" "$HERE/quick_test.sh" "$BIN" > "$WORK/q_$dev.txt" 2>&1
   then echo "ok    quick_test on the Danu $dev device"
   else echo "FAIL  quick_test on the Danu $dev device"; cat "$WORK/q_$dev.txt"; fail=1; fi
@@ -57,7 +88,20 @@ for r in "$WORK"/q_cpu/out/*_Q; do
     cmp -s "$r/$f" "$WORK/q_opencl/out/$n/$f" || { echo "      $n: $f differs"; d=1; }
   done
 done
-[ $d = 0 ] && echo "ok    FV2 and DG2: OpenCL device matches the CPU device" || { echo "FAIL  FV2/DG2 devices differ"; fail=1; }
+[ $d = 0 ] && echo "ok    FV1, FV2 and DG2: OpenCL device matches the CPU device" || { echo "FAIL  FV1/FV2/DG2 devices differ"; fail=1; }
+
+# uniform rain (FV1 on a device; 8.3's CPU FV1 ignores it): the two devices
+# agree, and the volume rises by the rain: 50 to 80 to 0 mm/h over 0.2 h on the
+# 2250 cells of T01, run for 600 s, adds 22.6 m3 to the 1523.2 m3 of T01
+vol() { tail -1 "$WORK/out/$1/"*.mass | awk '{print $6}' | tail -1; }
+d=0
+for f in $(ls "$WORK/out/T01r_fv1_Dcpu" | grep -v -E '^run\.(par|log)$'); do
+  cmp -s "$WORK/out/T01r_fv1_Dcpu/$f" "$WORK/out/T01r_fv1_Dopencl/$f" || { echo "      T01r: $f differs"; d=1; }
+done
+v0=$(vol T01_fv1_Dcpu); v1=$(vol T01r_fv1_Dcpu)
+ok=$(awk -v a="$v0" -v b="$v1" 'BEGIN{d=b-a; print (d > 22.0 && d < 23.2) ? "ok" : "bad"}')
+if [ $d = 0 ] && [ "$ok" = ok ]; then echo "ok    FV1 uniform rain: devices agree, volume +$(awk -v a="$v0" -v b="$v1" 'BEGIN{printf "%.1f", b-a}') m3 (expected 22.6)"
+else echo "FAIL  FV1 uniform rain (devices differ: $d; volume $v0 -> $v1)"; fail=1; fi
 
 [ $fail = 0 ] && echo "ALL CHECKS PASSED" || echo "CHECKS FAILED: see $WORK.log"
 exit $fail
