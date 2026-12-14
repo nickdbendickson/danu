@@ -47,9 +47,9 @@ int main(int argc, char *argv[])
 
 	int i, chseg;
 	FILE *tmp_fp;
-	char t1[255];
+	char t1[768]; // Danu: was 255; resrootname is up to 511 characters (2026-12-14)
 	NUMERIC_TYPE tmp;
-	char tmp_sys_com[255]; // temporary string to hold system command
+	char tmp_sys_com[768]; // temporary string to hold system command (Danu: was 255)
 
 	// Instances of Structures
 	Arrays Raster;

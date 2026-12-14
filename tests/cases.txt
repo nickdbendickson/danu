@@ -20,6 +20,9 @@ T06   UoS/T06               ea5-10m.par          fv1,fv2,dg2,acc  dem        -
 T07   UoS/T07               carlisle-5m.par      fv1,fv2,dg2,acc  dem        bcifile=carlisle.bci
 # T01 with 8.3's uniform rainfall file (50-80-0 mm/h over 0.2 h): FV1 on a CUDA, Metal or Danu device only
 T01r  T01_rain              humps_cp.par        fv1              -          -
+# T03 with the options that make the CPU read arrays the GPU back ends keep on the device: hazard,
+# a reset of the inundation time, gauge velocities, checkpoints (ACC only)
+T03x  T03_extras            humps_db_orig.par   acc              -          -
 T030  T030_DynamicRain      dynamicrain.par      fv1,fv2,dg2,acc  -          -
 T031  T031_IrregularFreeBC  irregularfreebc.par  fv1,fv2,dg2,acc  -          -
 # Large grid: Carlisle at 5/3 m (2853 x 1833 = 5.2 M cells), wider and taller

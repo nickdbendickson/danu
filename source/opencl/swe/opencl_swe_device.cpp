@@ -21,6 +21,22 @@ namespace danu {
 namespace swe {
 namespace {
 
+// the build options for a device: Danu's, plus -DDANU_NO_FP64=1 without doubles
+static std::string danu_cl_build_options(cl_device_id dev)
+{
+	std::string o = "-cl-std=CL1.2 -cl-fp32-correctly-rounded-divide-sqrt";
+	size_t n = 0;
+	std::string ext;
+	if (clGetDeviceInfo(dev, CL_DEVICE_EXTENSIONS, 0, NULL, &n) == CL_SUCCESS && n > 0)
+	{
+		ext.assign(n, '\0');
+		clGetDeviceInfo(dev, CL_DEVICE_EXTENSIONS, n, &ext[0], NULL);
+	}
+	if (ext.find("cl_khr_fp64") == std::string::npos) o += " -DDANU_NO_FP64=1";
+	return o;
+}
+
+
 void *aligned_alloc_4k(size_t bytes)
 {
 #ifdef _WIN32
@@ -142,7 +158,7 @@ public:
 		const char *src = danu_opencl_swe_source;
 		prog = clCreateProgramWithSource(ctx, 1, &src, NULL, &e);
 		if (!check(e, "clCreateProgramWithSource")) return;
-		e = clBuildProgram(prog, 1, &dev, "-cl-std=CL1.2 -cl-fp32-correctly-rounded-divide-sqrt", NULL, NULL);
+		e = clBuildProgram(prog, 1, &dev, danu_cl_build_options(dev).c_str(), NULL, NULL);
 		if (e != CL_SUCCESS)
 		{
 			size_t n = 0;

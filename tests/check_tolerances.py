@@ -17,25 +17,25 @@ the measured differences, for setting a tolerance.
 import os
 import sys
 
-import numpy as np
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def read_grid(path):
+    """(values, nodata) of an ASCII grid, in plain Python (no numpy needed)."""
     with open(path) as f:
         head = [next(f) for _ in range(6)]
-    nd = float(head[5].split()[1]) if head[5].lower().startswith("nodata") else -9999.0
-    return np.loadtxt(path, skiprows=6, dtype=np.float64), nd
+        nd = float(head[5].split()[1]) if head[5].lower().startswith("nodata") else -9999.0
+        vals = [float(x) for line in f for x in line.split()]
+    return vals, nd
 
 
 def worst_mm(a_path, b_path):
     a, na = read_grid(a_path)
     b, nb = read_grid(b_path)
-    if a.shape != b.shape:
+    if len(a) != len(b):
         return float("inf")
-    m = (a != na) & (b != nb)
-    return 1000.0 * float(np.abs(a - b)[m].max()) if m.any() else 0.0
+    d = [abs(x - y) for x, y in zip(a, b) if x != na and y != nb]
+    return 1000.0 * max(d) if d else 0.0
 
 
 def last(d, suffix):

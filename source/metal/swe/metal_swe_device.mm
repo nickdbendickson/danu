@@ -163,3 +163,29 @@ Device *make_metal_device(int verbose)
 
 } // namespace swe
 } // namespace danu
+
+// lisflood -devices: the Metal devices and whether Danu can use them
+void danu_metal_print_info()
+{
+	@autoreleasepool
+	{
+		NSArray<id<MTLDevice>> *all = MTLCopyAllDevices();
+		if ([all count] == 0)
+		{
+			printf("Metal: compiled in, but no Metal device (a virtual machine without a GPU?)\n\n");
+			return;
+		}
+		for (NSUInteger k = 0; k < [all count]; k++)
+		{
+			id<MTLDevice> d = all[k];
+			printf("Metal device %d: %s\n", (int)k, [[d name] UTF8String]);
+			printf("  memory shared with the host  %s\n", d.hasUnifiedMemory ? "yes" : "no");
+			printf("  low power                    %s\n", d.isLowPower ? "yes" : "no");
+			printf("  largest buffer               %.1f GB\n", (double)[d maxBufferLength] / 1073741824.0);
+			printf("  Danu can run on it           %s\n", d.hasUnifiedMemory
+				? "yes (FV1, FV2, DG2, ACC; single-precision build only)"
+				: "NO: Danu's Metal back ends need memory shared with the CPU (Apple Silicon)");
+			printf("\n");
+		}
+	}
+}

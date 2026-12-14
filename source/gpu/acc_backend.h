@@ -29,6 +29,10 @@ public:
 	// here and the next max_h() changes H.
 	virtual void end_step(NUMERIC_TYPE dxinv, int do_maxima, NUMERIC_TYPE t,
 		NUMERIC_TYPE Tstep, NUMERIC_TYPE DepthThresh) = 0;
+	// The CPU is about to read or write the "cold" arrays (velocities, maxima,
+	// inundation times): bring them from the device. Only a device with its own
+	// memory keeps them away from the CPU; elsewhere this does nothing.
+	virtual void sync_cold() {}
 	// called once after the run, before output that reads the arrays
 	virtual void finish() {}
 };
