@@ -21,7 +21,7 @@ solver collapses its time step on the hump cases, so it is not the baseline).
 | DG2 | 17 (199 s) | 170-174 (18.9-19.4 s) | 10.4x |
 | ACC | 90 (6.1 s) | 214-217 (2.5 s) | 2.4x |
 
-The Metal times agree within 3 % across three runs on three different
+The Metal times agree within 6 % across three runs on three different
 builds. Danu's Metal FV1 matches 8.3's own Metal FV1 (3.19 s against 3.15 s).
 
 ### T01, 2,250 cells
@@ -32,7 +32,7 @@ CPU 0.2 to 2 s: a GPU does not pay on a grid this small.
 ## Caveats
 
 - **The CPU numbers move by 4x to 10x between runs on the same Mac.** The three
-  runs of T05 on the CPU: FV1 12.5, 13.4 and 48.6 s; DG2 199, 199 and 895 s;
+  runs of T05 on the CPU: FV1 12.5, 13.4 and 48.6 s; DG2 202, 199 and 895 s;
   ACC 6.1, 6.1 and 22.7 s. On T01 the pattern reversed (FV1 3.5, 3.5, then
   0.35 s). Within a run the repeats agree (fastest and median within 2 %), so
   the machine's state differed between runs: Low Power Mode or battery,
