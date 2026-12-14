@@ -66,8 +66,8 @@ same kernel order, same `.mass`, stage, snapshot and `.max` output.
 - Rain: a NetCDF rain grid (`dynamicrainfile`) on FV1, FV2 and DG2, and a uniform
   `rainfall` time series on FV1, as in 8.3's CUDA solvers (a build without
   NetCDF falls back to the CPU solver). Not on these devices: distributed rain
-  masks, uniform rain on FV2 and DG2 (not in 8.3's CUDA ones either), and
-  checkpointing (the run falls back to 8.3's CPU solver and says so). GPUs need
+  masks, uniform rain on FV2 and DG2, and checkpointing: 8.3's CUDA solvers do
+  not have them either, so the run falls back to 8.3's CPU solver and says so. GPUs need
   the single-precision build.
 
 Check: `GPU=danu tests/quick_test.sh build/lisflood` compares the step counts
@@ -90,14 +90,16 @@ rewriting them (a race), so Danu's DG2 is repeatable on every device.
   (Apple Silicon) shares memory and has no such cost.
 - ACC on a GPU covers the plain solver only (no sub-grid channels, porosity,
   weirs, 1D channels, lat-long grids or Roe); otherwise the run says so and
-  uses the CPU solver. FV2 and DG2 on a Danu device, like 8.3's CUDA ones,
-  do not check for options they do not implement (for example channels,
-  weirs, infiltration, evaporation).
+  uses the CPU solver. FV1, FV2 and DG2 on a Danu device, like 8.3's CUDA ones,
+  do not implement sub-grid channels, porosity, weirs, 1D channels,
+  infiltration, evaporation, dams, lat-long grids or rainfall routing; the run
+  prints a warning naming the ones the .par file turns on.
 - FV2 and DG2 devices read the DEM a second time, after `LoadDEM`.
 - Point sources run in one thread, in file order, on every device (8.3's
   CUDA threads race when two sources share a cell).
-- Path length: `dirroot` plus `resroot` must stay under about 250 characters;
-  8.3's start-up code formats several file names into 255-byte buffers.
+- Path length: start-up used 255-byte buffers for names built from `dirroot`
+  and `resroot` (up to 511 characters); those are now 768 bytes. Names of
+  *input* files are still limited to 255 characters, as in 8.3.
 
 ## Known issues inherited from 8.3
 

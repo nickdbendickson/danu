@@ -132,6 +132,21 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 			printf("Danu %s: checkpointing is not on the Danu devices; running LF's CPU %s\n", SN, SN);
 		return false;
 	}
+	// options 8.3's CUDA solvers (and so the devices) do not implement: say so
+	{
+		std::string ignored;
+		const struct { int on; const char *name; } opts[] = {
+			{ states.SGC == ON, "sub-grid channels" }, { states.porosity == ON, "porosity" },
+			{ states.weirs == ON, "weirs" }, { states.ChannelPresent == ON, "1D channels" },
+			{ states.calc_infiltration == ON, "infiltration" }, { states.calc_evap == ON, "evaporation" },
+			{ states.DamMode == ON, "dams" }, { states.latlong == ON, "lat-long grids" },
+			{ states.routing == ON, "rainfall routing" }, { states.Roe == ON, "the Roe solver" } };
+		for (size_t k = 0; k < sizeof opts / sizeof opts[0]; k++)
+			if (opts[k].on) { if (!ignored.empty()) ignored += ", "; ignored += opts[k].name; }
+		if (!ignored.empty() && (states.cuda == ON || getenv("DANU_SWE_BACKEND")))
+			printf("Danu %s: WARNING: ignoring %s: the device solver does not implement it (nor do 8.3's CUDA solvers)\n",
+				SN, ignored.c_str());
+	}
 	Device *dev = pick_device(states, verbose, why);
 	if (!dev)
 	{

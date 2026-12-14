@@ -398,12 +398,13 @@ struct Fnames{
 	char stagefilename[256];
 	char ascheaderfilename[256];
 	char multiriverfilename[256]; // CCS
-	char checkpointfilename[256]; // used to write a checkpoint file (note it is placed in the input file dir not the results dir)
+	char checkpointfilename[768]; // Danu: was 256, it is resrootname + ".chkpnt"
+	// used to write a checkpoint file (note it is placed in the input file dir not the results dir)
 	char loadCheckpointFilename[256]; // explicit checkpoint file to start run (specify with -loadcheck option, defaults to checkpointfilename)
 	char evapfilename[256];
 	char rainfilename[256];
 	char rainmaskname[256]; //Distributed rainfall AS
-	char logfilename[256];
+	char logfilename[768]; // Danu: was 256, it is resrootname + ".log"
 	char SGCwidthfilename[256]; // JN sub grid channel widths
 	char SGCbankfilename[256]; // JN sub grid channel bank elevations
 	char SGCbedfilename[256];  // JN sub grid channel bed elevation
