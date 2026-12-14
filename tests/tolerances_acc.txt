@@ -1,14 +1,18 @@
 # Largest allowed difference, in mm, between ACC on Metal (GPU=cuda on a Mac) and
 # the single-precision CPU ACC run of the same case, over the last depth grid and
 # the .max grid. check_metal.sh reads this only when the files are not identical:
-# Metal's pow may differ from the CPU's in the last bit (docs/metal-acc-plan.md),
-# and ACC is sensitive to it (a step more or less). First values: the 1 cm the
-# project allows between a GPU and the CPU; set them from the M2 Pro's measured
-# differences (check_metal_work/tol_acc.txt) once they are known.
+# Metal's pow differs from the CPU's in the last bit (docs/metal-acc-plan.md), and
+# ACC is sensitive to it.
+#
+# Measured on an Apple M2 Pro (macOS 26.7, CPU and Metal kernels without fused
+# multiply-add): T01, T02, T031 and fv1 differ by under 1 mm (T01, T031 and fv1
+# byte for byte), T03 by 618 mm. T03 is the hump dam break, which amplifies any
+# rounding: on Linux the CPU in single precision differs from the CPU in double
+# precision by 781 mm, so 618 mm is inside the spread the precision itself makes.
 #
 # case  solver  mm
-fv1     acc     10
-T01     acc     10
-T02     acc     10
-T03     acc     10
-T031    acc     10
+fv1     acc     2
+T01     acc     1
+T02     acc     1
+T03     acc     1000
+T031    acc     1

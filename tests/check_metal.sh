@@ -83,9 +83,11 @@ d=0
 for c in $(echo "$CASES${RAINCASE:+,$RAINCASE}" | tr , ' '); do
   for s in fv1 dg2; do
     [ -d "$WORK/out/${c}_${s}_DC" ] || continue
+    dd=0
     for f in $(cd "$WORK/out/${c}_${s}_DC" && ls | grep -v -E '^run\.(par|log)$'); do
-      cmp -s "$WORK/out/${c}_${s}_DC/$f" "$WORK/out/${c}_${s}_DM/$f" || { echo "      ${c} ${s}: $f differs (CPU device vs Metal)"; d=1; }
+      cmp -s "$WORK/out/${c}_${s}_DC/$f" "$WORK/out/${c}_${s}_DM/$f" || { dd=$((dd + 1)); d=1; }
     done
+    [ $dd = 0 ] || echo "      ${c} ${s}: $dd files differ between the CPU device and Metal"
   done
 done
 [ $d = 0 ] && echo "ok    FV1 and DG2: the Metal device writes the CPU device's files" || echo "NOTE  Metal differs from the CPU device in the files above (kernels are the same; Metal rounds a few operations differently): see the tolerance checks"

@@ -44,7 +44,12 @@ ACC results on Linux, macOS and Windows. Danu's CPU and OpenCL builds use one
 glibc's, checked equal to glibc for every input ACC can give it). On Linux
 this is bit-identical to stock 8.3; on Windows the CPU build now gives the
 Linux answer, and an OpenCL GPU with doubles gives the CPU's answer bit for
-bit. The macOS build keeps Apple's `powf`, which the Metal GPU matches.
+bit. The macOS build keeps Apple's `powf`, which the Metal GPU's `pow` does not match
+bit for bit: on an M2 Pro (macOS 26) ACC on Metal writes the CPU's files for T01,
+T031 and the fv1 case, differs by under 1 mm on T02, and by 0.6 m on the hump dam
+break T03, which amplifies any rounding (the CPU in single precision differs from
+the CPU in double precision by 0.8 m there). `tests/tolerances_acc.txt` holds the
+allowed differences. Neither the CPU nor the Metal kernels fuse multiply-adds.
 
 ## FV1, FV2 and DG2 on GPUs (and a working CPU FV2)
 
