@@ -8,7 +8,9 @@ A config is <solver>:<backend>:
     cpu      the stock CPU solver (GPU=none)
     devcpu   Danu's CPU device (fv1, fv2, dg2: DANU_SWE_BACKEND=cpu)
     opencl   Danu's OpenCL back end (acc: DANU_ACC_BACKEND=opencl)
-    metal    Danu's Metal back end (fv2, dg2, acc; fv1 runs 8.3's own Metal)
+    metal    Metal: Danu's back end for fv2, dg2 and acc; for fv1, 8.3's own
+             Metal FV1 (the cuda keyword, no Danu device named)
+    devmetal Danu's Metal device (fv1, fv2, dg2: DANU_SWE_BACKEND=metal)
     cuda     the executable's CUDA solvers (a CUDA build)
 
 Each run is the whole lisflood process (start-up, input, output included),
@@ -43,12 +45,16 @@ def env_for(solver, backend):
             e["DANU_SWE_BACKEND"] = "opencl"
             gpu = "cuda"
     elif backend == "metal":
-        if solver == "acc":
-            e["DANU_ACC_BACKEND"] = "metal"
-            gpu = "cuda"
-        else:
+        gpu = "cuda"
+        if solver in ("fv2", "dg2"):
             e["DANU_SWE_BACKEND"] = "metal"
-            gpu = "cuda"
+        # acc: the cuda keyword picks Metal on Apple Silicon; fv1: with no
+        # Danu device named, the cuda keyword runs 8.3's own Metal FV1
+    elif backend == "devmetal":
+        if solver == "acc":
+            sys.exit("devmetal is for fv1, fv2 and dg2; use metal for acc")
+        e["DANU_SWE_BACKEND"] = "metal"
+        gpu = "cuda"
     elif backend == "cuda":
         gpu = "cuda"
     else:
