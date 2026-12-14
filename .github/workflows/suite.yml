@@ -71,12 +71,12 @@ jobs:
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-cmake
             mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-netcdf
             mingw-w64-x86_64-opencl-headers
             mingw-w64-x86_64-opencl-icd
       - name: Build single precision
         run: |
-          cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake
+          sed 's/set(_NETCDF 1)/set(_NETCDF 0)/' config.float.cmake > config.win.cmake
+          cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.win.cmake
           cmake --build build --target lisflood
           ./build/lisflood -version | head -3
           ./build/lisflood -devices
