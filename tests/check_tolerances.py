@@ -10,7 +10,8 @@ depth grid (.wd) and the maximum-depth grid (.max): the largest absolute
 difference over cells valid in both must not exceed the tolerance. The
 comparison is of the GPU or Danu-device run against the CPU build in
 single precision (config.float.cmake), as FORK.md describes. Exit status 1 if
-any run is over its tolerance or has no tolerance listed; --print only prints
+any run is over its tolerance or has no tolerance listed, if a listed case with a
+reference run has no run with LABEL, or if nothing was compared; --print only prints
 the measured differences, for setting a tolerance.
 """
 import os
@@ -66,6 +67,16 @@ def main(argv):
                 if len(p) == 3 and not line.startswith("#"):
                     tol[(p[0], p[1])] = float(p[2])
     bad = 0
+    compared = 0
+    # a run that wrote nothing has no directory to find: every listed case
+    # that has a reference run must have a run with this label
+    if not show:
+        for (case, solver) in sorted(tol):
+            ref_dir = os.path.join(out, "%s_%s_%s" % (case, solver, ref))
+            run_dir = os.path.join(out, "%s_%s_%s" % (case, solver, label))
+            if os.path.isdir(ref_dir) and not os.path.isdir(run_dir):
+                print("FAIL  %-5s %-4s  no %s run (it never started or wrote no output)" % (case, solver, label))
+                bad = 1
     for name in sorted(os.listdir(out)):
         if not name.endswith("_" + label):
             continue
@@ -74,6 +85,7 @@ def main(argv):
         if not os.path.isdir(rdir):
             continue
         d = measure(rdir, os.path.join(out, name))
+        compared += 1
         t = tol.get((case, solver))
         if show:
             print("%s %s %.3f" % (case, solver, d))
@@ -86,6 +98,9 @@ def main(argv):
             bad = 1
         else:
             print("ok    %-5s %-4s  %.3f mm <= %.3f mm" % (case, solver, d, t))
+    if not show and compared == 0:
+        print("FAIL  nothing to compare: no <case>_<solver>_%s run has a %s run" % (label, ref))
+        bad = 1
     return bad
 
 
