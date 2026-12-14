@@ -312,9 +312,9 @@ endif()
 # Danu: link-time optimisation of the CPU solvers (2026-12-13). Results are
 # bit-identical (tests/check_backends.sh checks the reference checksums); FV1
 # runs about 10 % and ACC about 3 % faster on T05. Off with -DDANU_LTO=OFF; not
-# for CUDA or Apple builds.
+# for CUDA, Apple or Windows builds (MinGW loses omp_get_thread_num at link).
 option(DANU_LTO "Link-time optimisation of lisflood in Release builds" ON)
-if (DANU_LTO AND NOT CMAKE_CUDA_COMPILER AND NOT APPLE AND CMAKE_BUILD_TYPE STREQUAL "Release")
+if (DANU_LTO AND NOT CMAKE_CUDA_COMPILER AND NOT APPLE AND NOT WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Release")
 	include(CheckIPOSupported)
 	check_ipo_supported(RESULT DANU_IPO_OK OUTPUT DANU_IPO_MSG LANGUAGES CXX)
 	if (DANU_IPO_OK)
