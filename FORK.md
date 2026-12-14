@@ -101,6 +101,11 @@ rewriting them (a race), so Danu's DG2 is repeatable on every device.
 
 ## Known issues inherited from 8.3
 
+- 8.3's CPU FV1 (`swe/fv1.cpp`) differs from its CUDA FV1, which Danu's device
+  follows: at free and wall boundaries it never sets the tangential outside
+  momentum (`HV_outside = HV_outside`, so 0), and `bed_source_y` multiplies by
+  a `double` 0.5. Hence 3517, 532 and 206 steps on the quick-test cases where
+  CUDA takes 3516, 531 and 211.
 - The CPU FV1, FV2 and DG2 solvers read a uniform `rainfall` file but never apply
   it (only `dynamicrainfile`); only CUDA, Metal and Danu-device FV1 do. Danu
   prints a warning when this happens.
