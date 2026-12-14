@@ -24,6 +24,8 @@ WORK=${WORK:-$PWD/check_metal_work}; export WORK
 mkdir -p "$WORK"
 REPORT=$WORK/metal-report.txt
 CASES=fv1,T01,T02,T03,T031
+# T030 reads a NetCDF rain grid: DANU_NO_NETCDF=1 leaves it out (builds without NetCDF)
+RAINCASE=T030; [ -n "$DANU_NO_NETCDF" ] && RAINCASE=
 fail=0
 {
 echo "Danu Metal check: $(date -u +%Y-%m-%dT%H:%M:%SZ), $(uname -sm), $(sw_vers -productVersion 2>/dev/null)"
@@ -58,16 +60,16 @@ done
 grep -q "ACC dense loops on the Metal" "$WORK/out/T01_acc_MTL/run.log" || { echo "      the Metal back end did not run"; d=1; }
 [ $d = 0 ] && echo "ok    ACC on Metal matches the CPU" || { echo "FAIL  ACC on Metal differs from the CPU"; fail=1; }
 
-suite "GPU=none" "$BIN" CPU fv1,dg2 $CASES,T030
-suite "DANU_SWE_BACKEND=cpu GPU=cuda" "$BIN" DC fv1,dg2 $CASES,T030
-suite "DANU_SWE_BACKEND=metal GPU=cuda" "$BIN" DM fv1,dg2 $CASES,T030
+suite "GPU=none" "$BIN" CPU fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
+suite "DANU_SWE_BACKEND=cpu GPU=cuda" "$BIN" DC fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
+suite "DANU_SWE_BACKEND=metal GPU=cuda" "$BIN" DM fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
 for lab in DC DM; do
   if python3 "$HERE/check_tolerances.py" "$WORK/out" CPU $lab > "$WORK/tol_$lab.txt"
   then echo "ok    FV1 and DG2 on the Danu $lab device are within tests/tolerances.txt of the CPU solvers"
   else echo "FAIL  FV1/DG2 on the Danu $lab device are outside tests/tolerances.txt"; cat "$WORK/tol_$lab.txt"; fail=1; fi
 done
 d=0
-for c in $(echo "$CASES,T030" | tr , ' '); do
+for c in $(echo "$CASES${RAINCASE:+,$RAINCASE}" | tr , ' '); do
   for s in fv1 dg2; do
     [ -d "$WORK/out/${c}_${s}_DC" ] || continue
     for f in $(cd "$WORK/out/${c}_${s}_DC" && ls | grep -v -E '^run\.(par|log)$'); do

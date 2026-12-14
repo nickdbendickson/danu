@@ -1,3 +1,4 @@
+// Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-14: builds without OpenMP.
 /*
 * sgm_fast.cpp
 *
@@ -9,7 +10,12 @@
 #include "../utility.h"
 #include "sgm_fast.h"
 #include <math.h>
+#ifdef _OPENMP
 #include <omp.h>
+#else
+// Danu: a build without OpenMP (no libomp on a Mac, say) runs on one thread
+static inline int omp_get_thread_num() { return 0; }
+#endif
 
 #include "../sgc.h"
 #include "lis2_output.h"

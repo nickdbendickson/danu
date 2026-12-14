@@ -31,7 +31,10 @@ python3 tests/bench.py build/lisflood --cases T01,T05 \
 ```
 
 (Homebrew `libomp` and `netcdf` first; see `.github/workflows/metal.yml` for the
-exact CMake flags.) `check_metal.sh` covers ACC on Metal against the CPU,
+exact CMake flags. Without Homebrew: a build without OpenMP and NetCDF works
+(`-D_CONFIG` a copy of `config.float.cmake` with `_NETCDF 0`, `DANU_NO_NETCDF=1`
+for the check scripts); the CPU solvers then run on one thread. Metal needs the
+full Xcode, not only the command-line tools.) `check_metal.sh` covers ACC on Metal against the CPU,
 FV1/FV2/DG2 on the Metal device against the Danu CPU device and the CPU
 solvers (within `tests/tolerances.txt`), the CUDA step counts, and 8.3's own
 Metal FV1.
@@ -47,7 +50,7 @@ no Metal GPU the workflow reports "nothing was checked".
 On Linux:
 
 ```
-sudo apt install libnuma-dev libnetcdf-dev ocl-icd-opencl-dev intel-opencl-icd python3-numpy
+sudo apt install libnuma-dev libnetcdf-dev ocl-icd-opencl-dev intel-opencl-icd
 cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake
 cmake --build build -j8 --target lisflood generateDG2DEM generateDG2start
 build/lisflood -devices
