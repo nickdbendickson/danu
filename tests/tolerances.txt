@@ -1,0 +1,20 @@
+# Largest allowed difference, in mm, between a Danu device run (CPU device or
+# a GPU) and the single-precision CPU run (config.float.cmake) of the same
+# case and solver, over the last depth grid and the .max grid.
+# check_tolerances.py reads this; the values are the measured differences with
+# room for another GPU's rounding.
+#
+# case  solver  mm
+fv1     fv1     1
+T01     fv1     1
+T01     dg2     1
+T02     fv1     20
+T02     dg2     5
+# the hump dam-break cases: the device takes the step count of 8.3's CUDA run
+# (T03 FV1 531 against the CPU's 532), so the snapshots are a step apart
+T03     fv1     400
+T03     dg2     20
+T031    fv1     5
+# 8.3's CPU DG2 takes 402 steps on T031 where CUDA (and the Danu devices) take
+# 219: the CPU solver is the one that differs (FORK.md, Known issues)
+T031    dg2     2600

@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libnuma-dev libnetcdf-dev pocl-opencl-icd ocl-icd-opencl-dev
+      - run: sudo apt-get update && sudo apt-get install -y libnuma-dev libnetcdf-dev pocl-opencl-icd ocl-icd-opencl-dev python3-numpy
       - name: Build single precision with OpenCL
         run: |
           cmake -S source -B buildf -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake

@@ -6,17 +6,19 @@
 # BIN must be the single-precision build (config.float.cmake) with OpenCL
 # found at build time and an OpenCL device installed (PoCL will do).
 #
-#  1. ACC on the CPU gives the bytes in tests/reference/linux_float_acc.md5
+#  1. ACC, FV1 and DG2 on the CPU give the bytes in tests/reference/linux_float_*.md5
 #  2. ACC on the CPU reference back end (DANU_ACC_BACKEND=cpuloop) and on the
 #     OpenCL back end (DANU_ACC_BACKEND=opencl, and the cuda keyword) writes
 #     the same files as the stock CPU loops
-#  3. tests/quick_test.sh with GPU=danu passes on the Danu CPU and OpenCL
+#  3. FV1 and DG2 on the Danu CPU and OpenCL devices are within
+#     tests/tolerances.txt of the CPU solvers (check_tolerances.py)
+#  4. tests/quick_test.sh with GPU=danu passes on the Danu CPU and OpenCL
 #     devices, and both write the same files
 #
 # Needs a case directory it can write to: WORK (default ./check_work).
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN=$1
-[ -x "$BIN" ] || { sed -n '2,15p' "$0"; exit 2; }
+[ -x "$BIN" ] || { sed -n '2,18p' "$0"; exit 2; }
 WORK=${WORK:-$PWD/check_work}; export WORK
 CASES=fv1,T01,T02,T03,T031
 fail=0
@@ -24,9 +26,12 @@ mkdir -p "$WORK"
 
 # the reference is labelled LNX; GPU=none runs the stock CPU solver
 GPU=none "$HERE/run_suite.sh" "$BIN" LNX acc $CASES > "$WORK.log" 2>&1
-bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_acc.md5" 2>&1 | grep -v ': OK$' | wc -l)
-if [ "$bad" = 0 ]; then echo "ok    ACC CPU matches the reference checksums"
-else echo "FAIL  ACC CPU: $bad reference checksums differ"; fail=1; fi
+GPU=none "$HERE/run_suite.sh" "$BIN" LNX fv1,dg2 $CASES >> "$WORK.log" 2>&1
+for s in acc fv1 dg2; do
+  bad=$(cd "$WORK/out" && md5sum -c "$HERE/reference/linux_float_$s.md5" 2>&1 | grep -v ': OK$' | wc -l)
+  if [ "$bad" = 0 ]; then echo "ok    $s CPU matches the reference checksums"
+  else echo "FAIL  $s CPU: $bad reference checksums differ"; fail=1; fi
+done
 
 same() {  # label dir-label: files of every case equal to the LNX run, bar .mass
   d=0
@@ -46,6 +51,11 @@ same CK "OpenCL back end (cuda keyword)"
 grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_CK/run.log" || { echo "FAIL  the cuda keyword did not reach OpenCL"; fail=1; }
 
 for dev in cpu opencl; do
+  lab=D$dev
+  DANU_SWE_BACKEND=$dev GPU=cuda "$HERE/run_suite.sh" "$BIN" $lab fv1,dg2 $CASES >> "$WORK.log" 2>&1
+  if python3 "$HERE/check_tolerances.py" "$WORK/out" LNX $lab > "$WORK/tol_$dev.txt"
+  then echo "ok    FV1 and DG2 on the Danu $dev device are within tests/tolerances.txt of the CPU"
+  else echo "FAIL  FV1/DG2 on the Danu $dev device are outside tests/tolerances.txt"; cat "$WORK/tol_$dev.txt"; fail=1; fi
   if GPU=danu DANU_SWE_BACKEND=$dev WORK="$WORK/q_$dev" "$HERE/quick_test.sh" "$BIN" > "$WORK/q_$dev.txt" 2>&1
   then echo "ok    quick_test on the Danu $dev device"
   else echo "FAIL  quick_test on the Danu $dev device"; cat "$WORK/q_$dev.txt"; fail=1; fi

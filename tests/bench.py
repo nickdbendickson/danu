@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Time LISFLOOD-FP's test cases on the CPU solvers, Danu's devices and GPUs.
+
+    bench.py BIN [--cases T01,T03] [--configs fv1:cpu,fv1:opencl,acc:opencl]
+                 [--repeat 3] [--md FILE] [--work DIR]
+
+A config is <solver>:<backend>:
+    cpu      the stock CPU solver (GPU=none)
+    devcpu   Danu's CPU device (fv1, fv2, dg2: DANU_SWE_BACKEND=cpu)
+    opencl   Danu's OpenCL back end (acc: DANU_ACC_BACKEND=opencl)
+    metal    Danu's Metal back end (fv2, dg2, acc; fv1 runs 8.3's own Metal)
+    cuda     the executable's CUDA solvers (a CUDA build)
+
+Each run is the whole lisflood process (start-up, input, output included),
+repeated REPEAT times; the table gives the fastest and the median, the time
+steps, and Mcell-steps/s (cells x steps / fastest time), which compares cases
+of different size. Inputs come from run_suite.sh, which also makes each run's
+.par file; so the numbers are for the same runs the tests check. Keep OMP
+threads, power and thermal state the same between runs you compare.
+"""
+import os
+import platform
+import statistics
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def env_for(solver, backend):
+    e = {}
+    gpu = "none"
+    if backend == "cpu":
+        pass
+    elif backend == "devcpu":
+        e["DANU_SWE_BACKEND"] = "cpu"
+        gpu = "cuda"
+    elif backend == "opencl":
+        if solver == "acc":
+            e["DANU_ACC_BACKEND"] = "opencl"
+        else:
+            e["DANU_SWE_BACKEND"] = "opencl"
+            gpu = "cuda"
+    elif backend == "metal":
+        if solver == "acc":
+            e["DANU_ACC_BACKEND"] = "metal"
+            gpu = "cuda"
+        else:
+            e["DANU_SWE_BACKEND"] = "metal"
+            gpu = "cuda"
+    elif backend == "cuda":
+        gpu = "cuda"
+    else:
+        sys.exit("unknown backend " + backend)
+    return e, gpu
+
+
+def cells(case_dir):
+    for f in os.listdir(case_dir):
+        if f.endswith((".dem", ".ascii", ".asc")):
+            with open(os.path.join(case_dir, f)) as fh:
+                try:
+                    nc = int(fh.readline().split()[1])
+                    nr = int(fh.readline().split()[1])
+                    return nc * nr
+                except (ValueError, IndexError):
+                    continue
+    return 0
+
+
+def main(argv):
+    if not argv or argv[0].startswith("-"):
+        print(__doc__)
+        return 2
+    binary = os.path.abspath(argv[0])
+
+    def opt(name, default):
+        return argv[argv.index(name) + 1] if name in argv else default
+
+    cases = opt("--cases", "T01,T03,T031").split(",")
+    configs = opt("--configs", "fv1:cpu,fv1:devcpu,fv2:devcpu,dg2:cpu,dg2:devcpu,acc:cpu").split(",")
+    repeat = int(opt("--repeat", "3"))
+    work = os.path.abspath(opt("--work", os.path.join(os.getcwd(), "bench_work")))
+    md = opt("--md", None)
+
+    lines = []
+    lines.append("host: %s, %s, OMP_NUM_THREADS=%s" % (platform.platform(), platform.processor() or platform.machine(),
+                                                          os.environ.get("OMP_NUM_THREADS", "default")))
+    lines.append("")
+    lines.append("| case | cells | solver | backend | fastest s | median s | steps | Mcell-steps/s |")
+    lines.append("|---|---|---|---|---|---|---|---|")
+    print("\n".join(lines))
+    for case in cases:
+        for cfg in configs:
+            solver, backend = cfg.split(":")
+            extra, gpu = env_for(solver, backend)
+            label = "B_%s_%s" % (solver, backend)
+            env = dict(os.environ, WORK=work, GPU=gpu, **extra)
+            r = subprocess.run(["sh", os.path.join(HERE, "run_suite.sh"), binary, label, solver, case],
+                               env=env, capture_output=True, text=True)
+            res = [l for l in r.stdout.splitlines() if l.startswith("RESULT")]
+            if not res or "rc=0" not in res[-1]:
+                row = "| %s | | %s | %s | failed | | | |" % (case, solver, backend)
+                print(row)
+                lines.append(row)
+                continue
+            out = os.path.join(work, "out", "%s_%s_%s" % (case, solver, label))
+            data = os.path.join(work, "data", case)
+            steps = int(res[-1].split("steps=")[1])
+            times = []
+            for _ in range(repeat):
+                t0 = time.perf_counter()
+                subprocess.run([binary, "-v", "-dirroot", out, os.path.join(out, "run.par")],
+                               cwd=data, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                times.append(time.perf_counter() - t0)
+            n = cells(data)
+            best = min(times)
+            row = "| %s | %d | %s | %s | %.2f | %.2f | %d | %.1f |" % (
+                case, n, solver, backend, best, statistics.median(times), steps, n * steps / best / 1e6)
+            print(row)
+            lines.append(row)
+    if md:
+        with open(md, "w") as f:
+            f.write("\n".join(lines) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
