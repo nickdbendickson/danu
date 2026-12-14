@@ -101,7 +101,9 @@ jobs:
           ./build/lisflood -version
           d=danu-$TAG-windows-x86_64
           mkdir $d && cp build/lisflood.exe build/generateDG2DEM.exe build/generateDG2start.exe LICENSE FORK.md README.md $d/
-          cp /mingw64/bin/libgomp-1.dll /mingw64/bin/libstdc++-6.dll /mingw64/bin/libgcc_s_seh-1.dll /mingw64/bin/libwinpthread-1.dll $d/
+          for exe in lisflood generateDG2DEM generateDG2start; do
+            ldd build/$exe.exe | awk '/\/mingw64\// {print $3}' | while read dll; do cp -n "$dll" $d/; done
+          done
           zip -r $d.zip $d
       - name: Upload (the GitHub CLI is not on the MSYS2 path)
         shell: pwsh

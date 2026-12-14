@@ -1,0 +1,84 @@
+# Build Danu's Windows release package on this PC (what the danu-release
+# workflow's Windows job does on GitHub), test that it starts with nothing but
+# Windows on the path, and attach it to the GitHub release if the GitHub CLI is
+# installed and signed in.
+#   powershell -ExecutionPolicy Bypass -File windows_release.ps1 [-Tag v0.1.0] [-NoUpload]
+# Needs the Windows OpenCL runtime of the graphics driver at run time (the
+# normal driver installs it). The build has no NetCDF, so no dynamic rain.
+param([string]$Tag = 'v0.1.0', [switch]$NoUpload)
+$ErrorActionPreference = 'Continue'
+$Repo = 'nickdbendickson/danu'
+$Here = Join-Path $HOME 'DamSuite\kit'
+New-Item -ItemType Directory -Force -Path $Here | Out-Null
+$Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+Start-Transcript -Path (Join-Path $Here "danu-windows-release-$Stamp.log") | Out-Null
+function Stop-Here($m) { Write-Host "`nSTOPPED: $m"; Stop-Transcript | Out-Null; exit 1 }
+
+Write-Host "== Danu Windows release $Tag"
+$Msys = 'C:\msys64'
+if (-not (Test-Path "$Msys\usr\bin\bash.exe")) {
+  $inst = Join-Path $Here 'msys2-installer.exe'
+  Write-Host "installing MSYS2 into $Msys (about 100 MB)"
+  Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/msys2/msys2-installer/releases/latest/download/msys2-x86_64-latest.exe' -OutFile $inst
+  & $inst in --confirm-command --accept-messages --root $Msys
+  if (-not (Test-Path "$Msys\usr\bin\bash.exe")) { Stop-Here "MSYS2 did not install; install it from https://www.msys2.org and run this again" }
+}
+
+$Work = (Join-Path $Here "windows_release_$Stamp") -replace '\\','/'
+$Pkg = "danu-$Tag-windows-x86_64"
+$bash = @"
+set -u
+export MSYSTEM=MINGW64
+export PATH=/mingw64/bin:/usr/bin:`$PATH
+echo '== packages'
+pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja \
+  mingw-w64-x86_64-libgomp mingw-w64-x86_64-opencl-headers mingw-w64-x86_64-opencl-icd zip tar gzip 2>&1 | tail -3
+mkdir -p '$Work' && cd '$Work' || exit 1
+echo '== source: $Repo $Tag'
+curl -fsL -o src.tgz 'https://github.com/$Repo/archive/refs/tags/$Tag.tar.gz' || { echo 'STOPPED: no such tag'; exit 1; }
+tar xzf src.tgz && cd danu-*/ || { echo 'STOPPED: no source'; exit 1; }
+sed 's/set(_NETCDF 1)/set(_NETCDF 0)/' config.float.cmake > config.win.cmake
+echo '== build'
+cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -D_CONFIG="`$PWD/config.win.cmake" > cmake.log 2>&1 || { tail -20 cmake.log; echo 'STOPPED: cmake failed'; exit 1; }
+cmake --build build --target lisflood generateDG2DEM generateDG2start > build.log 2>&1 || { grep -E 'error|Error' build.log | head -20; echo 'STOPPED: build failed'; exit 1; }
+mkdir '$Pkg' && cp build/lisflood.exe build/generateDG2DEM.exe build/generateDG2start.exe LICENSE FORK.md README.md '$Pkg'/
+# every MinGW DLL the programs need, found by the dynamic linker
+for exe in lisflood generateDG2DEM generateDG2start; do
+  ldd build/`$exe.exe | awk '/\/mingw64\// {print `$3}' | while read d; do cp -n "`$d" '$Pkg'/; done
+done
+rm -f '$Pkg.zip'; zip -qr '$Pkg.zip' '$Pkg'
+echo "PACKAGE: `$PWD/$Pkg.zip"
+"@
+$bashFile = Join-Path $Here "windows_release_$Stamp.sh"
+[IO.File]::WriteAllText($bashFile, ($bash -replace "`r`n","`n"))
+Write-Host "`n== build (the first MSYS2 update can take several minutes)"
+$out = & "$Msys\usr\bin\bash.exe" -lc "bash '$($bashFile -replace '\\','/')'" 2>&1 | Tee-Object -Variable lines
+$pkgLine = ($lines | Where-Object { $_ -match '^PACKAGE: ' } | Select-Object -Last 1)
+if (-not $pkgLine) { Stop-Here "the build did not produce a package (see the output above)" }
+$zipUnix = $pkgLine -replace '^PACKAGE: ',''
+$Zip = (& "$Msys\usr\bin\cygpath.exe" -w $zipUnix).Trim()
+$Dest = Join-Path $Here (Split-Path $Zip -Leaf)
+Copy-Item -Force $Zip $Dest
+Write-Host "`npackage: $Dest ($([math]::Round((Get-Item $Dest).Length/1MB,1)) MB)"
+
+Write-Host "`n== test: unpack and start it with only Windows on the path"
+$T = Join-Path $Here "windows_release_test_$Stamp"
+Expand-Archive -Force $Dest $T
+$d = Join-Path $T $Pkg
+$env:PATH = "$d;$env:SystemRoot\System32;$env:SystemRoot"
+& (Join-Path $d 'lisflood.exe') -version | Select-Object -First 3
+if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne $null) { Write-Host "NOTE: lisflood.exe -version exited with $LASTEXITCODE" }
+& (Join-Path $d 'lisflood.exe') -devices | Select-Object -First 25
+
+if (-not $NoUpload) {
+  Write-Host "`n== attach to the GitHub release $Tag"
+  if (Get-Command gh -ErrorAction SilentlyContinue) {
+    gh auth status 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) { gh release upload $Tag $Dest --clobber --repo $Repo }
+    else { Write-Host "gh is not signed in: run  gh auth login  and then  gh release upload $Tag `"$Dest`" --clobber --repo $Repo" }
+  } else {
+    Write-Host "the GitHub CLI is not installed. Attach the file by hand: github.com/$Repo/releases/tag/$Tag, Edit, drag $Dest into the box, Update release."
+  }
+}
+Write-Host "`nDONE: $Dest"
+Stop-Transcript | Out-Null
