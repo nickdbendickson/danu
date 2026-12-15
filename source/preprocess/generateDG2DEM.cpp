@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-15: DEM '.raw' name built with snprintf into a larger buffer (was
+// char[256] strcpy+strcat, overflowed for a long DEM name).
 #include <cstdlib>
 #include "../swe/dg2/fields.h"
 #include "../lisflood.h"
@@ -51,9 +53,8 @@ int main(int argc, char *argv[])
 	ReadConfiguration(argc, argv, Fnameptr, Statesptr, Parptr, Solverptr,
 			verbose);
 
-	char demfilename[256];
-	strcpy(demfilename, Fnameptr->demfilename);
-	strcat(demfilename, ".raw");
+	char demfilename[288];
+	snprintf(demfilename, sizeof(demfilename), "%s%s", Fnameptr->demfilename, ".raw");
 
 	NUMERIC_TYPE no_data_value = NULLVAL;
 	FILE *fp = LoadDomainGeometry(demfilename, Parptr, verbose, no_data_value);
