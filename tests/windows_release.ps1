@@ -61,6 +61,10 @@ $Zip = (& "$Msys\usr\bin\cygpath.exe" -w $zipUnix).Trim()
 $Dest = Join-Path $Here (Split-Path $Zip -Leaf)
 if (-not (Test-Path $Zip)) { Stop-Here "the build reported $Zip but it is not there" }
 Copy-Item -Force $Zip $Dest -ErrorAction Stop
+# same form as sha256sum, which the release workflow publishes next to the zip
+$Sum = "$Dest.sha256"
+$hash = (Get-FileHash -Algorithm SHA256 $Dest).Hash.ToLower()
+[IO.File]::WriteAllText($Sum, "$hash  $(Split-Path $Dest -Leaf)`n")
 Write-Host "`npackage: $Dest ($([math]::Round((Get-Item $Dest).Length/1MB,1)) MB)"
 
 Write-Host "`n== test: unpack and start it with only Windows on the path"
@@ -69,20 +73,28 @@ Expand-Archive -Force $Dest $T
 $d = Join-Path $T $Pkg
 $KeepPath = $env:PATH
 $env:PATH = "$d;$env:SystemRoot\System32;$env:SystemRoot"
-& (Join-Path $d 'lisflood.exe') -version | Select-Object -First 3
+# collect all the output first: cutting the pipeline short with Select-Object
+# can leave $LASTEXITCODE unset or -1 instead of the program's own exit code
+$verOut = & (Join-Path $d 'lisflood.exe') -version 2>&1
 $verExit = $LASTEXITCODE
-& (Join-Path $d 'lisflood.exe') -devices | Select-Object -First 25
+$verOut | Select-Object -First 3
+$devOut = & (Join-Path $d 'lisflood.exe') -devices 2>&1
+$devOut | Select-Object -First 25
 $env:PATH = $KeepPath   # the upload step needs gh, which lives outside System32
-if ($verExit -ne 0 -and $verExit -ne $null) { Stop-Here "lisflood.exe -version exited with $verExit on a clean Windows PATH (a shipped DLL is probably missing); not uploading a broken build" }
+if ($null -eq $verExit -or $verExit -ne 0) { Stop-Here "lisflood.exe -version exited with $verExit on a clean Windows PATH (a shipped DLL is probably missing); not uploading a broken build" }
 
 if (-not $NoUpload) {
   Write-Host "`n== attach to the GitHub release $Tag"
   if (Get-Command gh -ErrorAction SilentlyContinue) {
     gh auth status 2>&1 | Out-Null
-    if ($LASTEXITCODE -eq 0) { gh release upload $Tag $Dest --clobber --repo $Repo }
-    else { Write-Host "gh is not signed in: run  gh auth login  and then  gh release upload $Tag `"$Dest`" --clobber --repo $Repo" }
+    if ($LASTEXITCODE -eq 0) {
+      # replace the checksum too, so the release never lists a hash of an older zip
+      gh release upload $Tag $Dest $Sum --clobber --repo $Repo
+      if ($LASTEXITCODE -ne 0) { Stop-Here "gh release upload failed (exit $LASTEXITCODE); the release $Tag was not updated" }
+    }
+    else { Write-Host "gh is not signed in: run  gh auth login  and then  gh release upload $Tag `"$Dest`" `"$Sum`" --clobber --repo $Repo" }
   } else {
-    Write-Host "the GitHub CLI is not installed. Attach the file by hand: github.com/$Repo/releases/tag/$Tag, Edit, drag $Dest into the box, Update release."
+    Write-Host "the GitHub CLI is not installed. Attach the file by hand: github.com/$Repo/releases/tag/$Tag, Edit, drag $Dest and $Sum into the box, Update release."
   }
 }
 Write-Host "`nDONE: $Dest"
