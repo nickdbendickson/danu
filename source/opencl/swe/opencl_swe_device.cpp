@@ -90,7 +90,12 @@ class OpenClDevice : public Device
 		// DANU_OPENCL_DEVICE=n picks the n-th device over all platforms;
 		// otherwise the first GPU, else the first device of any kind
 		const char *want = getenv("DANU_OPENCL_DEVICE");
-		int wanted = want ? atoi(want) : -1;
+		// Only an all-digit value selects a device; anything else (e.g. "0abc",
+		// "+1", a trailing space) leaves wanted = -1 so no device matches and the
+		// default is used, matching the warning below (Danu 2026-12-15).
+		bool want_numeric = want && *want;
+		for (const char *s = want; want_numeric && *s; s++) if (*s < '0' || *s > '9') want_numeric = false;
+		int wanted = want_numeric ? atoi(want) : -1;
 		int idx = 0;
 		cl_device_id any = NULL, gpu = NULL, chosen = NULL;
 		for (cl_uint p = 0; p < np; p++)
@@ -114,13 +119,8 @@ class OpenClDevice : public Device
 				if (!gpu && (t & CL_DEVICE_TYPE_GPU)) gpu = devs[d];
 			}
 		}
-		if (want)
-		{
-			bool numeric = *want != '\0';
-			for (const char *s = want; numeric && *s; s++) if (*s < '0' || *s > '9') numeric = false;
-			if (!numeric || !chosen)
-				printf("Danu OpenCL: DANU_OPENCL_DEVICE=\"%s\" is not a device index 0..%d; using the default device\n", want, idx - 1);
-		}
+		if (want && !chosen)
+			printf("Danu OpenCL: DANU_OPENCL_DEVICE=\"%s\" is not a device index 0..%d; using the default device\n", want, idx - 1);
 		dev = chosen ? chosen : (gpu ? gpu : any);
 		return dev != NULL;
 	}
@@ -267,9 +267,11 @@ public:
 		for (int s = 0; s < B_COUNT; s++)
 		{
 			if (!mem[s]) continue;
-			// The OpenCL spec does not guarantee the map returns host[s] for a
-			// CL_MEM_USE_HOST_PTR buffer (a discrete driver may stage it), so use
-			// whatever pointer it returns rather than requiring identity
+			// For a CL_MEM_USE_HOST_PTR buffer mapped at offset 0 the spec says
+			// the returned pointer is derived from host[s], i.e. normally host[s]
+			// itself. We still use whatever pointer the map returns (and unmap
+			// that same pointer in host_end) rather than assuming identity, so a
+			// non-zero offset or a driver that stages the map is handled too
 			// (Danu 2026-12-15).
 			void *p = clEnqueueMapBuffer(q, mem[s], CL_FALSE, CL_MAP_READ | CL_MAP_WRITE,
 				0, bytes[s], 0, NULL, NULL, &e);
