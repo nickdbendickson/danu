@@ -1,4 +1,39 @@
+// Danu (GPL-3.0), 2026-12-15: VTK output names built with snprintf into an
+// enlarged fullpath buffer (was char[255] written by sprintf) and gzip run
+// through the shell-quoting danu_gzip_file() helper below (was an inline
+// "gzip -9 -f " + fullpath command passed to system() unquoted); a long
+// resrootname can neither overflow the buffer nor inject into the shell.
 #include "write_soln_vtk.cuh"
+
+#include <string>
+
+// Danu (GPL-3.0), 2026-12-15: gzip a file via a shell-quoted command, mirroring
+// danu_gzip_file() in source/cuda/io.templates.cpp, so a resrootname holding a
+// space or shell metacharacter cannot inject into system(). Replaces the inline
+// "gzip -9 -f " + fullpath command these VTK writers passed to system() unquoted.
+static inline void danu_gzip_file(const char* filename)
+{
+	std::string cmd = "gzip -9 -f ";
+#ifdef _WIN32
+	for (const char* c = filename; *c; c++)
+		if (*c == '%' || *c == '"')
+		{
+			fprintf(stderr, "Warning: not gzipping %s (name contains '%%' or a double quote)\n", filename);
+			return;
+		}
+	cmd += '"'; cmd += filename; cmd += '"';
+#else
+	cmd += '\'';
+	for (const char* c = filename; *c; c++)
+	{
+		if (*c == '\'') cmd += "'\\''";
+		else cmd += *c;
+	}
+	cmd += '\'';
+#endif
+	if (system(cmd.c_str()) != 0)
+		fprintf(stderr, "Warning: %s failed\n", cmd.c_str());
+}
 
 __host__ void lis::cuda::acc_nugrid::write_soln_vtk
 (
@@ -12,10 +47,9 @@ __host__ void lis::cuda::acc_nugrid::write_soln_vtk
 )
 {
 	char fullpath[800] = {'\0'};
-	char tmp_sys_com[255];
 
 	
-	sprintf(fullpath, "%s-%.4d%s", respath, pars.SaveNo , ".vtk");
+	snprintf(fullpath, sizeof(fullpath), "%s-%.4d%s", respath, pars.SaveNo , ".vtk");
 
 	FILE* fp = fopen(fullpath, "w");
 
@@ -210,8 +244,7 @@ __host__ void lis::cuda::acc_nugrid::write_soln_vtk
 	// check if we need to zip the file up
 	if (call_gzip == ON)
 	{
-		sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", fullpath);
-		system(tmp_sys_com);
+		danu_gzip_file(fullpath);
 	}
 
 
@@ -233,10 +266,9 @@ __host__ void lis::cuda::acc_nugrid::write_soln_vtk_with_n
 	const int& precision
 )
 {
-	char fullpath[255] = { '\0' };
-	char tmp_sys_com[255];
+	char fullpath[800] = { '\0' };
 
-	sprintf(fullpath, "%s-%.4d%s", respath, pars.SaveNo, ".vtk");
+	snprintf(fullpath, sizeof(fullpath), "%s-%.4d%s", respath, pars.SaveNo, ".vtk");
 
 	FILE* fp = fopen(fullpath, "w");
 
@@ -451,8 +483,7 @@ __host__ void lis::cuda::acc_nugrid::write_soln_vtk_with_n
 	// check if we need to zip the file up
 	if (call_gzip == ON)
 	{
-		sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", fullpath);
-		system(tmp_sys_com);
+		danu_gzip_file(fullpath);
 	}
 
 	delete[] z0;

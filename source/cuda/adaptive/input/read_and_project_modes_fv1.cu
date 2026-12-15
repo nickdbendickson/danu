@@ -1,4 +1,6 @@
 #include "../input/read_and_project_modes_fv1.cuh"
+// Danu (GPL-3.0), 2026-12-15: Qx/Qy names built by sprintf from startfile[128] + suffix into char[128]
+// could overflow by up to 3 bytes; enlarged to [256] and bounded with snprintf.
 
 __host__
 void read_and_project_modes_fv1
@@ -10,8 +12,8 @@ void read_and_project_modes_fv1
 )
 {
 	char h_raster_filename_buf[128]  = {'\0'};
-	char qx_raster_filename_buf[128] = {'\0'};
-	char qy_raster_filename_buf[128] = {'\0'};
+	char qx_raster_filename_buf[256] = {'\0'};
+	char qy_raster_filename_buf[256] = {'\0'};
 	char dem_filename_buf[128]       = {'\0'};
 
 	read_keyword_str(input_filename, "DEMfile",   7, dem_filename_buf);
@@ -39,8 +41,8 @@ void read_and_project_modes_fv1
 
 	if (solver_params.startq2d)
 	{
-		sprintf(qx_raster_filename_buf, "%s%s", h_raster_filename_buf, ".Qx");
-		sprintf(qy_raster_filename_buf, "%s%s", h_raster_filename_buf, ".Qy");
+		snprintf(qx_raster_filename_buf, sizeof(qx_raster_filename_buf), "%s%s", h_raster_filename_buf, ".Qx");
+		snprintf(qy_raster_filename_buf, sizeof(qy_raster_filename_buf), "%s%s", h_raster_filename_buf, ".Qy");
 
 		read_raster_file(qx_raster_filename_buf, qx_raster, mesh_dim, solver_params.wall_height);
 		read_raster_file(qy_raster_filename_buf, qy_raster, mesh_dim, solver_params.wall_height);

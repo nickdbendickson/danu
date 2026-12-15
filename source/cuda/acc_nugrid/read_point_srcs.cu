@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-15: bounded the .bci sscanf %s fields -- inlet type
+// (%7s into inlet_type_buf[8]) and point-source time-series name (%31s into the
+// 32-byte slot) -- so a long token cannot overflow those buffers.
 #include "read_point_srcs.cuh"
 
 void lis::cuda::acc_nugrid::read_point_srcs
@@ -42,7 +45,7 @@ void lis::cuda::acc_nugrid::read_point_srcs
 	{
 		fgets(str, sizeof(str), fp);
 
-		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s", &point, &x_stage, &y_stage, inlet_type_buf);
+		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s", &point, &x_stage, &y_stage, inlet_type_buf);
 
 		if (point == 'P')
 		{
@@ -56,22 +59,22 @@ void lis::cuda::acc_nugrid::read_point_srcs
 			if (!strncmp(inlet_type_buf, "HFIX", 4))
 			{
 				point_sources.h_src_types[srcs_counted] = HFIX;
-				sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %" NUM_FMT, &point, &x_stage, &y_stage, inlet_type_buf, &point_sources.h_srcs[srcs_counted]);
+				sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %" NUM_FMT, &point, &x_stage, &y_stage, inlet_type_buf, &point_sources.h_srcs[srcs_counted]);
 			}
 			else if (!strncmp(inlet_type_buf, "HVAR", 4))
 			{
 				point_sources.h_src_types[srcs_counted] = HVAR;
-				sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %s", &point, &x_stage, &y_stage, inlet_type_buf, &point_sources.timeseries[srcs_counted * 32]);
+				sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %31s", &point, &x_stage, &y_stage, inlet_type_buf, &point_sources.timeseries[srcs_counted * 32]);
 			}
 			else if (!strncmp(inlet_type_buf, "QFIX", 4))
 			{
 				point_sources.h_src_types[srcs_counted] = QFIX;
-				sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %" NUM_FMT, &point, &x_stage, &y_stage, inlet_type_buf, &point_sources.h_srcs[srcs_counted]);
+				sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %" NUM_FMT, &point, &x_stage, &y_stage, inlet_type_buf, &point_sources.h_srcs[srcs_counted]);
 			}
 			else if (!strncmp(inlet_type_buf, "QVAR", 4))
 			{
 				point_sources.h_src_types[srcs_counted] = QVAR;
-				sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %s", &point, &x_stage, &y_stage, inlet_type_buf, &point_sources.timeseries[srcs_counted * 32]);
+				sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %31s", &point, &x_stage, &y_stage, inlet_type_buf, &point_sources.timeseries[srcs_counted * 32]);
 			}
 
 			srcs_counted++;

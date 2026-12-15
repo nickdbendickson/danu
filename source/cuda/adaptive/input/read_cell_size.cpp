@@ -1,4 +1,6 @@
 #include "read_cell_size.h"
+// Danu (GPL-3.0), 2026-12-15: fscanf %s read file-controlled DEM header labels into dummy_buf[128]
+// unbounded; a label >127 chars overflowed. Bounded every read to %127s.
 
 real read_cell_size(const char* input_filename)
 {
@@ -17,11 +19,11 @@ real read_cell_size(const char* input_filename)
 		exit(-1);
 	}
 
-	fscanf(fp, "%s %d", dummy_buf, &dummy);
-	fscanf(fp, "%s %d", dummy_buf, &dummy);
-	fscanf(fp, "%s %" NUM_FRMT, dummy_buf, &cell_size);
-	fscanf(fp, "%s %" NUM_FRMT, dummy_buf, &cell_size);
-	fscanf(fp, "%s %" NUM_FRMT, dummy_buf, &cell_size);
+	fscanf(fp, "%127s %d", dummy_buf, &dummy);
+	fscanf(fp, "%127s %d", dummy_buf, &dummy);
+	fscanf(fp, "%127s %" NUM_FRMT, dummy_buf, &cell_size);
+	fscanf(fp, "%127s %" NUM_FRMT, dummy_buf, &cell_size);
+	fscanf(fp, "%127s %" NUM_FRMT, dummy_buf, &cell_size);
 
 	fclose(fp);
 

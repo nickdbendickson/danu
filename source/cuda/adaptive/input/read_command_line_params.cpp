@@ -1,4 +1,6 @@
 #include "read_command_line_params.h"
+// Danu (GPL-3.0), 2026-12-15: sscanf %s read the -dirroot command-line value into dirroot[128] unbounded;
+// a value >127 chars overflowed. Bounded to %127s.
 
 void read_command_line_params
 (
@@ -40,7 +42,7 @@ void read_command_line_params
 		{
 			int j = 0; while (plot_params.dirroot[j] != '\0') { plot_params.dirroot[j] = '\0'; j++; }
 			
-			sscanf(value, "%s", plot_params.dirroot);
+			sscanf(value, "%127s", plot_params.dirroot);
 
 			plot_params.make_output_directory();
 		}

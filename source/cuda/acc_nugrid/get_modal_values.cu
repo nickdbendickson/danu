@@ -1,4 +1,7 @@
 #include "get_modal_values.cuh"
+// Danu (GPL-3.0), 2026-12-15: DEM/start/n raster name buffers were char[64] filled by strcpy from
+// Fnames fields that are char[256]; a path >63 chars overflowed the stack.
+// Enlarged to [288] and built with snprintf (suffixes 1x/1y folded in).
 
 __host__ void lis::cuda::acc_nugrid::get_modal_values
 (
@@ -13,22 +16,22 @@ __host__ void lis::cuda::acc_nugrid::get_modal_values
 
 //		char qx_raster_filename[64];
 //		char qy_raster_filename[64];
-		char dem_filename[64];
-		char dem1x_filename[64];
-		char dem1y_filename[64];
+		char dem_filename[288];
+		char dem1x_filename[288];
+		char dem1y_filename[288];
 		
 //		strcpy(qx_raster_filename, start_file);
 //		strcpy(qy_raster_filename, start_file);
-		strcpy(dem_filename, filenames.demfilename);
-		strcpy(dem1x_filename, filenames.demfilename);
-		strcpy(dem1y_filename, filenames.demfilename);
+		snprintf(dem_filename, sizeof(dem_filename), "%s", filenames.demfilename);
+		snprintf(dem1x_filename, sizeof(dem1x_filename), "%s%s", filenames.demfilename, "1x");
+		snprintf(dem1y_filename, sizeof(dem1y_filename), "%s%s", filenames.demfilename, "1y");
 		
 		//strcat(h_raster_filename,  ".start");
 //		strcat(qx_raster_filename, ".Qx");
 //		strcat(qy_raster_filename, ".Qy");
 		//strcat(dem_filename,       ".dem");
-		strcat(dem1x_filename, "1x");
-		strcat(dem1y_filename, "1y");
+		// "1x" suffix folded into the snprintf above (Danu)
+		// "1y" suffix folded into the snprintf above (Danu)
 
 		NUMERIC_TYPE* h_raster  = new NUMERIC_TYPE[d_assem_sol.length]();
 		NUMERIC_TYPE* v_raster = new NUMERIC_TYPE[d_assem_sol.length]();
@@ -55,9 +58,9 @@ __host__ void lis::cuda::acc_nugrid::get_modal_values
 		
 		if (states.startfile == ON)
 		{
-			char h_raster_filename[64];
+			char h_raster_filename[288];
 
-			strcpy(h_raster_filename, filenames.startfilename);
+			snprintf(h_raster_filename, sizeof(h_raster_filename), "%s", filenames.startfilename);
 
 			read_raster_file(h_raster_filename, h_raster, mesh_dim, C(0.0));
 
@@ -104,8 +107,8 @@ __host__ void lis::cuda::acc_nugrid::get_modal_values
 //		copy_cuda(d_assem_sol.zxy, demxy,     bytes);
 		
 		if (strlen(filenames.nfilename) > 0) {
-			char n_filename[64];
-			strcpy(n_filename, filenames.nfilename);
+			char n_filename[288];
+			snprintf(n_filename, sizeof(n_filename), "%s", filenames.nfilename);
 			NUMERIC_TYPE* n_raster = new NUMERIC_TYPE[d_assem_sol.length]();
 			for (int i = 0; i < d_assem_sol.length; i++) n_raster[i] = C(0.0); // high wall, diff set up for open BCs
 			read_raster_file(n_filename, n_raster, mesh_dim, C(0.0));

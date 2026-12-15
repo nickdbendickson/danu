@@ -1,4 +1,6 @@
 #include "write_stage_point_data.cuh"
+// Danu (GPL-3.0), 2026-12-15: .stage/.xvelocity/.yvelocity paths built by sprintf into char[255] from
+// dirroot[128]+resroot[128] could overflow; enlarged to [768] and snprintf.
 
 __host__
 void write_stage_point_data
@@ -30,13 +32,13 @@ void write_stage_point_data
 		copy_cuda(p_finest_grid.qy, d_plot_assem_sol.qy0, bytes);
 	}
 
-	char fullpath_h[255]  = {"\0"};
-	char fullpath_vx[255] = {"\0"};
-	char fullpath_vy[255] = {"\0"};
+	char fullpath_h[768]  = {"\0"};
+	char fullpath_vx[768] = {"\0"};
+	char fullpath_vy[768] = {"\0"};
 
-	sprintf(fullpath_h,  "%s%c%s%s", plot_params.dirroot, '/', plot_params.resroot, ".stage");
-	sprintf(fullpath_vx, "%s%c%s%s", plot_params.dirroot, '/', plot_params.resroot, ".xvelocity");
-	sprintf(fullpath_vy, "%s%c%s%s", plot_params.dirroot, '/', plot_params.resroot, ".yvelocity");
+	snprintf(fullpath_h,  sizeof(fullpath_h), "%s%c%s%s", plot_params.dirroot, '/', plot_params.resroot, ".stage");
+	snprintf(fullpath_vx, sizeof(fullpath_vx), "%s%c%s%s", plot_params.dirroot, '/', plot_params.resroot, ".xvelocity");
+	snprintf(fullpath_vy, sizeof(fullpath_vy), "%s%c%s%s", plot_params.dirroot, '/', plot_params.resroot, ".yvelocity");
 	
 	FILE* fp_h  = fopen(fullpath_h,  (first_t_step) ? "w" : "a");
 	FILE* fp_vx = fopen(fullpath_vx, (first_t_step) ? "w" : "a");

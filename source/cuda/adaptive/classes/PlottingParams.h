@@ -1,7 +1,15 @@
 #pragma once
 
+// Danu (GPL-3.0), 2026-12-15: make_output_directory() built the mkdir command with sprintf and passed
+// dirroot to system() unquoted, so a space or shell metacharacter in dirroot
+// (from the input file or -dirroot) could inject commands. It now builds the
+// command in a std::string and shell-quotes dirroot (POSIX single-quote
+// escape; on Windows refuse a name with '%' or '"'), mirroring danu_gzip_file()
+// source/cuda/io.templates.cpp.
+
 #include "../input/read_keyword_bool.h"
 #include "../input/read_keyword_str.h"
+#include <string>
 
 typedef struct PlottingParams
 {
@@ -54,9 +62,25 @@ typedef struct PlottingParams
 
 	void make_output_directory()
 	{
-		char sys_cmd_str_buf[255] = {'\0'};
-		sprintf(sys_cmd_str_buf, "%s %s", "mkdir", this->dirroot);
-		system(sys_cmd_str_buf);
+		std::string cmd = "mkdir ";
+#ifdef _WIN32
+		for (const char* c = this->dirroot; *c; c++)
+			if (*c == '%' || *c == '"')
+			{
+				fprintf(stderr, "Warning: not creating directory %s (name contains '%%' or a double quote)\n", this->dirroot);
+				return;
+			}
+		cmd += '"'; cmd += this->dirroot; cmd += '"';
+#else
+		cmd += '\'';
+		for (const char* c = this->dirroot; *c; c++)
+		{
+			if (*c == '\'') cmd += "'\\''";
+			else cmd += *c;
+		}
+		cmd += '\'';
+#endif
+		system(cmd.c_str());
 	}
 
 } PlottingParams;

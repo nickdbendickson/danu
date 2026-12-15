@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-15: gauge/velocity output names built with snprintf
+// into fullpath[768] (were sprintf into char[255]); a long resrootname (up to
+// ~511 chars) can no longer overflow the stack buffer.
 #include "write_gauge_point_data.cuh"
 
 void lis::cuda::acc_nugrid::write_gauge_point_data
@@ -28,9 +31,9 @@ void lis::cuda::acc_nugrid::write_gauge_point_data
 //	copy_cuda(qx, d_assem_sol.qx0, bytes);
 //	copy_cuda(qy, d_assem_sol.qy0, bytes);
 	
-	char fullpath[255];
+	char fullpath[768];
 
-	sprintf(fullpath, "%s%s", respath, ".stage");
+	snprintf(fullpath, sizeof(fullpath), "%s%s", respath, ".stage");
 
 	FILE* fp; // = (time_now > 0) ? fopen(fullpath, "a") : fopen(fullpath, "w");
 
@@ -156,9 +159,9 @@ void lis::cuda::acc_nugrid::write_velocity_point_data
 	//	copy_cuda(qx, d_assem_sol.qx0, bytes);
 	//	copy_cuda(qy, d_assem_sol.qy0, bytes);
 
-	char fullpath[255];
+	char fullpath[768];
 
-	sprintf(fullpath, "%s%s", respath, ".velocity");
+	snprintf(fullpath, sizeof(fullpath), "%s%s", respath, ".velocity");
 
 	FILE* fp; // = (time_now > 0) ? fopen(fullpath, "a") : fopen(fullpath, "w");
 

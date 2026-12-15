@@ -1,4 +1,6 @@
 #include "write_raster_file.cuh"
+// Danu (GPL-3.0), 2026-12-15: raster path built by sprintf into char[255] from dirroot[128]+resroot[128]
+// could overflow; enlarged to [800] and bounded with snprintf.
 
 __host__
 void write_raster_file
@@ -12,9 +14,9 @@ void write_raster_file
 	const int&              mesh_dim
 )
 {
-	char fullpath[255] = {'\0'};
+	char fullpath[800] = {'\0'};
 
-	sprintf(fullpath, "%s%c%s%c%d%c%s", plot_params.dirroot, '/', plot_params.resroot, '-', saveint.count - 1, '.', file_extension);
+	snprintf(fullpath, sizeof(fullpath), "%s%c%s%c%d%c%s", plot_params.dirroot, '/', plot_params.resroot, '-', saveint.count - 1, '.', file_extension);
 
 	FILE* fp = fopen(fullpath, "w");
 

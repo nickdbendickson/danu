@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-15: output names built with snprintf into fullpath[768]
+// (was sprintf into char[255]); a long resrootname (up to ~511 chars) can no
+// longer overflow the stack buffer.
 // RC's suggestion to manage Intellisense
 #ifdef __INTELLISENSE__
 #ifndef __CUDACC__
@@ -340,9 +343,9 @@ void lis::cuda::acc_nugrid::Simulation::run
 
     //mass balance
 
-    char fullpath[255];
+    char fullpath[768];
 
-    sprintf(fullpath, "%s%s", filenames.resrootname, ".mass");
+    snprintf(fullpath, sizeof(fullpath), "%s%s", filenames.resrootname, ".mass");
 
     FILE* fp;
 
@@ -397,7 +400,7 @@ void lis::cuda::acc_nugrid::Simulation::run
     //stage output file
     if (states.save_stages == ON) {
 
-        sprintf(fullpath, "%s%s", filenames.resrootname, ".stage");
+        snprintf(fullpath, sizeof(fullpath), "%s%s", filenames.resrootname, ".stage");
 
         if (states.checkpoint == ON && solver.t > 0) { //if this is a checkpointed job, we only need to amend the .stage file
             fp = fopen(fullpath, "a");
@@ -426,7 +429,7 @@ void lis::cuda::acc_nugrid::Simulation::run
     //velocity output file
     if (states.save_stages == ON && states.voutput_stage == ON) {
 
-        sprintf(fullpath, "%s%s", filenames.resrootname, ".velocity");
+        snprintf(fullpath, sizeof(fullpath), "%s%s", filenames.resrootname, ".velocity");
 
         if (states.checkpoint == ON && solver.t > 0) { //if this is a checkpointed job, we only need to amend the .stage file
             fp = fopen(fullpath, "a");

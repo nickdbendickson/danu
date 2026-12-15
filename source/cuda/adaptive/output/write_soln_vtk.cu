@@ -1,4 +1,6 @@
 #include "write_soln_vtk.cuh"
+// Danu (GPL-3.0), 2026-12-15: VTK path built by sprintf into char[255] from dirroot[128]+resroot[128]
+// could overflow; enlarged to [800] and bounded with snprintf.
 
 __host__ void write_soln_vtk
 (
@@ -12,9 +14,9 @@ __host__ void write_soln_vtk
 	const SaveInterval&      saveint
 )
 {	
-	char fullpath[255] = {'\0'};
+	char fullpath[800] = {'\0'};
 
-	sprintf(fullpath, "%s%c%s%c%d%s", plot_params.dirroot, '/', plot_params.resroot, '-', saveint.count - 1, ".vtk");
+	snprintf(fullpath, sizeof(fullpath), "%s%c%s%c%d%s", plot_params.dirroot, '/', plot_params.resroot, '-', saveint.count - 1, ".vtk");
 
 	FILE* fp = fopen(fullpath, "w");
 

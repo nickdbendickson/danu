@@ -1,4 +1,6 @@
 #include "write_mesh_info.h"
+// Danu (GPL-3.0), 2026-12-15: mesh_info.csv path now built with snprintf
+// instead of unbounded sprintf (fullpath[255] already fit, dirroot is [128]).
 
 void write_mesh_info
 (
@@ -9,7 +11,7 @@ void write_mesh_info
 {
 	char fullpath[255] = {'\0'};
 
-	sprintf(fullpath, "%s%c%s", dirroot, '/', "mesh_info.csv");
+	snprintf(fullpath, sizeof(fullpath), "%s%c%s", dirroot, '/', "mesh_info.csv");
 	
 	FILE* fp = fopen(fullpath, "w");
 

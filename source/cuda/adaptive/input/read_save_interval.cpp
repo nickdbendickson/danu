@@ -1,4 +1,6 @@
 #include "read_save_interval.h"
+// Danu (GPL-3.0), 2026-12-15: sscanf %s into buf[64] was unbounded; a first token >63 chars overflowed.
+// Bounded to %63s.
 
 SaveInterval read_save_interval
 (
@@ -33,7 +35,7 @@ SaveInterval read_save_interval
 			return { C(9999.0), 9999 };
 		}
 
-		sscanf(str, "%s %" NUM_FRMT, buf, &interval);
+		sscanf(str, "%63s %" NUM_FRMT, buf, &interval);
 	}
 
 	return { interval, 0 };

@@ -1,4 +1,6 @@
 #include "read_test_case.h"
+// Danu (GPL-3.0), 2026-12-15: sscanf %s into buf[64] was unbounded; a first token >63 chars overflowed.
+// Bounded to %63s and initialised buf (it was read by strncmp while uninit).
 
 int read_test_case(const char* input_file)
 {
@@ -11,7 +13,7 @@ int read_test_case(const char* input_file)
 	}
 
 	char str[255];
-	char buf[64];
+	char buf[64] = {'\0'};
 	int  test_case = 0;
 
 	while ( strncmp(buf, "test_case", 9) )
@@ -23,7 +25,7 @@ int read_test_case(const char* input_file)
 			return 0;
 		}
 
-		int num_read = sscanf(str, "%s %d", buf, &test_case);
+		int num_read = sscanf(str, "%63s %d", buf, &test_case);
 	}
 
 	fclose(fp);

@@ -1,4 +1,6 @@
 #include "write_cumulative_data.h"
+// Danu (GPL-3.0), 2026-12-15: .cumu path built by sprintf into char[255] from dirroot[128]+resroot[128]
+// could overflow; enlarged to [768] and bounded with snprintf.
 
 void write_cumulative_data
 (
@@ -13,9 +15,9 @@ void write_cumulative_data
 	const bool              first_t_step
 )
 {
-	char fullpath[255] = {'\0'};
+	char fullpath[768] = {'\0'};
 
-	sprintf(fullpath, "%s%c%s%s", plot_params.dirroot, '/', plot_params.resroot, ".cumu");
+	snprintf(fullpath, sizeof(fullpath), "%s%c%s%s", plot_params.dirroot, '/', plot_params.resroot, ".cumu");
 	
 	FILE* cumulative_input = fopen(fullpath, (first_t_step) ? "w" : "a");
 
