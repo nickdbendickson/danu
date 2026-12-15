@@ -46,7 +46,7 @@ mkdir '$Pkg' && cp build/lisflood.exe build/generateDG2DEM.exe build/generateDG2
 for exe in lisflood generateDG2DEM generateDG2start; do
   ldd build/`$exe.exe | awk '/\/mingw64\// {print `$3}' | while read d; do cp -n "`$d" '$Pkg'/; done
 done
-rm -f '$Pkg.zip'; zip -qr '$Pkg.zip' '$Pkg'
+rm -f '$Pkg.zip'; zip -qr '$Pkg.zip' '$Pkg' || { echo 'STOPPED: zip failed'; exit 1; }
 echo "PACKAGE: `$PWD/$Pkg.zip"
 "@
 $bashFile = Join-Path $Here "windows_release_$Stamp.sh"
@@ -58,17 +58,20 @@ if (-not $pkgLine) { Stop-Here "the build did not produce a package (see the out
 $zipUnix = $pkgLine -replace '^PACKAGE: ',''
 $Zip = (& "$Msys\usr\bin\cygpath.exe" -w $zipUnix).Trim()
 $Dest = Join-Path $Here (Split-Path $Zip -Leaf)
-Copy-Item -Force $Zip $Dest
+if (-not (Test-Path $Zip)) { Stop-Here "the build reported $Zip but it is not there" }
+Copy-Item -Force $Zip $Dest -ErrorAction Stop
 Write-Host "`npackage: $Dest ($([math]::Round((Get-Item $Dest).Length/1MB,1)) MB)"
 
 Write-Host "`n== test: unpack and start it with only Windows on the path"
 $T = Join-Path $Here "windows_release_test_$Stamp"
 Expand-Archive -Force $Dest $T
 $d = Join-Path $T $Pkg
+$KeepPath = $env:PATH
 $env:PATH = "$d;$env:SystemRoot\System32;$env:SystemRoot"
 & (Join-Path $d 'lisflood.exe') -version | Select-Object -First 3
 if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne $null) { Write-Host "NOTE: lisflood.exe -version exited with $LASTEXITCODE" }
 & (Join-Path $d 'lisflood.exe') -devices | Select-Object -First 25
+$env:PATH = $KeepPath   # the upload step needs gh, which lives outside System32
 
 if (-not $NoUpload) {
   Write-Host "`n== attach to the GitHub release $Tag"

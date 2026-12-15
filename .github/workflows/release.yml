@@ -104,6 +104,7 @@ jobs:
           for exe in lisflood generateDG2DEM generateDG2start; do
             ldd build/$exe.exe | awk '/\/mingw64\// {print $3}' | while read dll; do cp -n "$dll" $d/; done
           done
+          ls $d/*.dll > /dev/null || { echo "ldd found no MinGW DLLs to ship"; exit 1; }
           zip -r $d.zip $d
       - name: Upload (the GitHub CLI is not on the MSYS2 path)
         shell: pwsh
