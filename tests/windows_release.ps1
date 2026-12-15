@@ -46,6 +46,7 @@ mkdir '$Pkg' && cp build/lisflood.exe build/generateDG2DEM.exe build/generateDG2
 for exe in lisflood generateDG2DEM generateDG2start; do
   ldd build/`$exe.exe | awk '/\/mingw64\// {print `$3}' | while read d; do cp -n "`$d" '$Pkg'/; done
 done
+ls '$Pkg'/*.dll > /dev/null 2>&1 || { echo 'STOPPED: ldd found no MinGW DLLs to ship'; exit 1; }
 rm -f '$Pkg.zip'; zip -qr '$Pkg.zip' '$Pkg' || { echo 'STOPPED: zip failed'; exit 1; }
 echo "PACKAGE: `$PWD/$Pkg.zip"
 "@
@@ -69,9 +70,10 @@ $d = Join-Path $T $Pkg
 $KeepPath = $env:PATH
 $env:PATH = "$d;$env:SystemRoot\System32;$env:SystemRoot"
 & (Join-Path $d 'lisflood.exe') -version | Select-Object -First 3
-if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne $null) { Write-Host "NOTE: lisflood.exe -version exited with $LASTEXITCODE" }
+$verExit = $LASTEXITCODE
 & (Join-Path $d 'lisflood.exe') -devices | Select-Object -First 25
 $env:PATH = $KeepPath   # the upload step needs gh, which lives outside System32
+if ($verExit -ne 0 -and $verExit -ne $null) { Stop-Here "lisflood.exe -version exited with $verExit on a clean Windows PATH (a shipped DLL is probably missing); not uploading a broken build" }
 
 if (-not $NoUpload) {
   Write-Host "`n== attach to the GitHub release $Tag"
