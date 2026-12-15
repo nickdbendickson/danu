@@ -2,7 +2,7 @@
 """Time LISFLOOD-FP's test cases on the CPU solvers, Danu's devices and GPUs.
 
     bench.py BIN [--cases T01,T03] [--configs fv1:cpu,fv1:opencl,acc:opencl]
-                 [--repeat 3] [--md FILE] [--work DIR]
+                 [--repeat 3] [--timeout 600] [--md FILE] [--work DIR]
 
 A config is <solver>:<backend>:
     cpu      the stock CPU solver (GPU=none)
@@ -12,6 +12,9 @@ A config is <solver>:<backend>:
              Metal FV1 (the cuda keyword, no Danu device named)
     devmetal Danu's Metal device (fv1, fv2, dg2: DANU_SWE_BACKEND=metal)
     cuda     the executable's CUDA solvers (a CUDA build)
+
+A run that takes longer than TIMEOUT seconds (default 600) is stopped and the
+row says "timeout"; one slow config does not hold up the rest.
 
 Each run is the whole lisflood process (start-up, input, output included),
 repeated REPEAT times; the table gives the fastest and the median, the time
@@ -91,6 +94,7 @@ def main(argv):
     repeat = int(opt("--repeat", "3"))
     work = os.path.abspath(opt("--work", os.path.join(os.getcwd(), "bench_work")))
     md = opt("--md", None)
+    timeout = float(opt("--timeout", "600"))
 
     lines = []
     lines.append("host: %s, %s, OMP_NUM_THREADS=%s" % (platform.platform(), platform.processor() or platform.machine(),
@@ -98,10 +102,11 @@ def main(argv):
     lines.append("")
     lines.append("| case | cells | solver | backend | fastest s | median s | steps | Mcell-steps/s |")
     lines.append("|---|---|---|---|---|---|---|---|")
-    print("\n".join(lines))
+    print("\n".join(lines), flush=True)
     for case in cases:
         for cfg in configs:
             solver, backend = cfg.split(":")
+            print("# running %s %s:%s ..." % (case, solver, backend), file=sys.stderr, flush=True)
             extra, gpu = env_for(solver, backend)
             label = "B_%s_%s" % (solver, backend)
             # the back end is the config's alone: a DANU_*_BACKEND already in the
@@ -114,23 +119,34 @@ def main(argv):
             res = [l for l in r.stdout.splitlines() if l.startswith("RESULT")]
             if not res or "rc=0" not in res[-1]:
                 row = "| %s | | %s | %s | failed | | | |" % (case, solver, backend)
-                print(row)
+                print(row, flush=True)
                 lines.append(row)
                 continue
             out = os.path.join(work, "out", "%s_%s_%s" % (case, solver, label))
             data = os.path.join(work, "data", case)
             steps = int(res[-1].split("steps=")[1])
             times = []
+            timed_out = False
             for _ in range(repeat):
                 t0 = time.perf_counter()
-                subprocess.run([binary, "-v", "-dirroot", out, os.path.join(out, "run.par")],
-                               cwd=data, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    subprocess.run([binary, "-v", "-dirroot", out, os.path.join(out, "run.par")],
+                                   cwd=data, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    break
                 times.append(time.perf_counter() - t0)
+            if timed_out or not times:
+                row = "| %s | | %s | %s | timeout (> %d s) | | | |" % (case, solver, backend, int(timeout))
+                print(row, flush=True)
+                lines.append(row)
+                continue
             n = cells(data)
             best = min(times)
             row = "| %s | %d | %s | %s | %.2f | %.2f | %d | %.1f |" % (
                 case, n, solver, backend, best, statistics.median(times), steps, n * steps / best / 1e6)
-            print(row)
+            print(row, flush=True)
             lines.append(row)
     if md:
         with open(md, "w") as f:

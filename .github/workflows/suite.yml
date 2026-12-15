@@ -54,6 +54,12 @@ jobs:
           cmake --build build -j4 --target lisflood
           ./build/lisflood -version | head -3
           ./build/lisflood -devices
+      - name: Build as the no-Homebrew Mac kit does (no OpenMP, no NetCDF)
+        run: |
+          sed 's/set(_NETCDF 1)/set(_NETCDF 0)/' config.float.cmake > config.mac.cmake
+          cmake -S source -B build-nonc -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.mac.cmake
+          cmake --build build-nonc -j4 --target lisflood
+          ./build-nonc/lisflood -version | head -3
   windows-mingw:
     # Informational: the Windows (MinGW) and OpenCL paths were never built in CI.
     runs-on: windows-latest
