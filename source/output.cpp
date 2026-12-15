@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-15: size the gzip command buffers to the file-name
+// buffer and use snprintf, so a long dirroot/resroot (resrootname up to 511
+// chars) can no longer overflow tmp_sys_com (was char[255]).
 /*
 *****************************************************************************
 FILE OUTPUT
@@ -54,7 +57,7 @@ Pars *Parptr - pointer to Parameters structure
   NUMERIC_TYPE temp;
   FILE *fp;
   char fnam[800];
-  char tmp_sys_com[255];
+  char tmp_sys_com[832];
   char num_fmt[255];
   strcpy(num_fmt, format_specifier);
   strcat(num_fmt, NUM_FMT);
@@ -178,7 +181,7 @@ Pars *Parptr - pointer to Parameters structure
   // check if we need to zip the file up
   if(Statesptr->call_gzip==ON) 
   {
-    sprintf(tmp_sys_com,"%s%s","gzip -9 -f ",fnam);
+    snprintf(tmp_sys_com, sizeof(tmp_sys_com),"%s%s","gzip -9 -f ",fnam);
     system(tmp_sys_com);
   }
 
@@ -207,7 +210,7 @@ Pars *Parptr - pointer to Parameters structure
 	NUMERIC_TYPE temp;
 	FILE* fp;
 	char fnam[800];
-	char tmp_sys_com[255];
+	char tmp_sys_com[832];
 	char num_fmt[255];
 	strcpy(num_fmt, format_specifier);
 	strcat(num_fmt, NUM_FMT);
@@ -268,7 +271,7 @@ Pars *Parptr - pointer to Parameters structure
 	// check if we need to zip the file up
 	if (Statesptr->call_gzip == ON)
 	{
-		sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", fnam);
+		snprintf(tmp_sys_com, sizeof(tmp_sys_com), "%s%s", "gzip -9 -f ", fnam);
 		system(tmp_sys_com);
 	}
 
@@ -295,7 +298,7 @@ vector<int> *RiversIndexVecPtr, int *RiversIndexPtr	- CCS River index vectors fo
   int chseg,j,pi,pj;
  
   char fnam[800];
-  char tmp_sys_com[255];
+  char tmp_sys_com[832];
   ChannelSegmentType *csptr; // temporary pointer to one segment of channel
   int nriv, low, high; // CCS for multiple river loop.
   
@@ -378,7 +381,7 @@ vector<int> *RiversIndexVecPtr, int *RiversIndexPtr	- CCS River index vectors fo
 			// check if we need to zip the file up
 			if (Statesptr->call_gzip == ON)
 			{
-				sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", fnam);
+				snprintf(tmp_sys_com, sizeof(tmp_sys_com), "%s%s", "gzip -9 -f ", fnam);
 				system(tmp_sys_com);
 			}
 		}
@@ -642,7 +645,7 @@ Pars *Parptr - pointer to Parameters structure
   NUMERIC_TYPE temp;
   FILE *fp;
   char fnam[800];
-  char tmp_sys_com[255];
+  char tmp_sys_com[832];
 
   // check if there is a savenumber to add and create filename
   if(SaveNumber>=0 && SaveNumber<=9999)	sprintf(fnam,"%s-%.4d%s",root,SaveNumber,extension);
@@ -693,7 +696,7 @@ Pars *Parptr - pointer to Parameters structure
   // check if we need to zip the file up
   if(Statesptr->call_gzip==ON) 
   {
-    sprintf(tmp_sys_com,"%s%s","gzip -9 -f ",fnam);
+    snprintf(tmp_sys_com, sizeof(tmp_sys_com),"%s%s","gzip -9 -f ",fnam);
     system(tmp_sys_com);
   }
   return;

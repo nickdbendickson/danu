@@ -71,8 +71,8 @@ DSW_FN void dsw_dg2_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 			{
 				int p1 = p0 + DSW_SEG;
 				if (p1 > P.n) p1 = P.n;
-				NUMERIC_TYPE m = U[DSW_H*P.n + p0];
-				for (int p = p0 + 1; p < p1; p++) m = DSW_FMAX(m, U[DSW_H*P.n + p]);
+				NUMERIC_TYPE m = U[DSW_H*(DSW_IDX)P.n + p0];
+				for (int p = p0 + 1; p < p1; p++) m = DSW_FMAX(m, U[DSW_H*(DSW_IDX)P.n + p]);
 				seg[gx] = m;
 			}
 		}

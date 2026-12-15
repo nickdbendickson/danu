@@ -14,29 +14,29 @@
 
 
 // FlowCoeffs::neg_x / pos_x / neg_y / pos_y / get_0 of cell p
-DSW_FN DswFV dsw_fv2_get0(DSW_CDEV NUMERIC_TYPE *U, int p, int n)
+DSW_FN DswFV dsw_fv2_get0(DSW_CDEV NUMERIC_TYPE *U, int p, DSW_IDX n)
 {
 	return dsw_fv(U[DSW_H*n + p], U[DSW_HU*n + p], U[DSW_HV*n + p]);
 }
-DSW_FN DswFV dsw_fv2_neg_x(DSW_CDEV NUMERIC_TYPE *U, int p, int n)
+DSW_FN DswFV dsw_fv2_neg_x(DSW_CDEV NUMERIC_TYPE *U, int p, DSW_IDX n)
 {
 	return dsw_fv(U[DSW_H*n + p] + C(0.5) * U[DSW_H1X*n + p],
 		U[DSW_HU*n + p] + C(0.5) * U[DSW_HU1X*n + p],
 		U[DSW_HV*n + p] + C(0.5) * U[DSW_HV1X*n + p]);
 }
-DSW_FN DswFV dsw_fv2_pos_x(DSW_CDEV NUMERIC_TYPE *U, int p, int n)
+DSW_FN DswFV dsw_fv2_pos_x(DSW_CDEV NUMERIC_TYPE *U, int p, DSW_IDX n)
 {
 	return dsw_fv(U[DSW_H*n + p] - C(0.5) * U[DSW_H1X*n + p],
 		U[DSW_HU*n + p] - C(0.5) * U[DSW_HU1X*n + p],
 		U[DSW_HV*n + p] - C(0.5) * U[DSW_HV1X*n + p]);
 }
-DSW_FN DswFV dsw_fv2_neg_y(DSW_CDEV NUMERIC_TYPE *U, int p, int n)
+DSW_FN DswFV dsw_fv2_neg_y(DSW_CDEV NUMERIC_TYPE *U, int p, DSW_IDX n)
 {
 	return dsw_fv(U[DSW_H*n + p] + C(0.5) * U[DSW_H1Y*n + p],
 		U[DSW_HU*n + p] + C(0.5) * U[DSW_HU1Y*n + p],
 		U[DSW_HV*n + p] + C(0.5) * U[DSW_HV1Y*n + p]);
 }
-DSW_FN DswFV dsw_fv2_pos_y(DSW_CDEV NUMERIC_TYPE *U, int p, int n)
+DSW_FN DswFV dsw_fv2_pos_y(DSW_CDEV NUMERIC_TYPE *U, int p, DSW_IDX n)
 {
 	return dsw_fv(U[DSW_H*n + p] - C(0.5) * U[DSW_H1Y*n + p],
 		U[DSW_HU*n + p] - C(0.5) * U[DSW_HU1Y*n + p],
@@ -72,21 +72,21 @@ DSW_FN void dsw_fv2_friction(int i, int j, DSW_IN(DswParams) P, DSW_DEV NUMERIC_
 {
 	int p = j*P.pitch + i;
 	NUMERIC_TYPE n = P.has_manning ? manning[p] : P.manning;
-	NUMERIC_TYPE H = U[DSW_H*P.n + p];
-	NUMERIC_TYPE HU = U[DSW_HU*P.n + p];
-	NUMERIC_TYPE HV = U[DSW_HV*P.n + p];
+	NUMERIC_TYPE H = U[DSW_H*(DSW_IDX)P.n + p];
+	NUMERIC_TYPE HU = U[DSW_HU*(DSW_IDX)P.n + p];
+	NUMERIC_TYPE HV = U[DSW_HV*(DSW_IDX)P.n + p];
 	if (H <= P.DepthThresh)
 	{
-		U[DSW_HU*P.n + p] = C(0.0);
-		U[DSW_HV*P.n + p] = C(0.0);
+		U[DSW_HU*(DSW_IDX)P.n + p] = C(0.0);
+		U[DSW_HV*(DSW_IDX)P.n + p] = C(0.0);
 		return;
 	}
 	NUMERIC_TYPE Uv = HU/H;
 	NUMERIC_TYPE Vv = HV/H;
 	if (DSW_FABS(Uv) <= P.SpeedThresh && DSW_FABS(Vv) <= P.SpeedThresh)
 	{
-		U[DSW_HU*P.n + p] = C(0.0);
-		U[DSW_HV*P.n + p] = C(0.0);
+		U[DSW_HU*(DSW_IDX)P.n + p] = C(0.0);
+		U[DSW_HV*(DSW_IDX)P.n + p] = C(0.0);
 		return;
 	}
 	NUMERIC_TYPE speed = DSW_SQRT(Uv*Uv+Vv*Vv);
@@ -95,8 +95,8 @@ DSW_FN void dsw_fv2_friction(int i, int j, DSW_IN(DswParams) P, DSW_DEV NUMERIC_
 	NUMERIC_TYPE Sfy = -Cf*Vv*speed;
 	NUMERIC_TYPE Dx = C(1.0) + P.dt*Cf/H * (C(2.0)*Uv*Uv + Vv*Vv)/speed;
 	NUMERIC_TYPE Dy = C(1.0) + P.dt*Cf/H * (Uv*Uv + C(2.0)*Vv*Vv)/speed;
-	U[DSW_HU*P.n + p] = HU + P.dt * Sfx / Dx;
-	U[DSW_HV*P.n + p] = HV + P.dt * Sfy / Dy;
+	U[DSW_HU*(DSW_IDX)P.n + p] = HU + P.dt * Sfx / Dx;
+	U[DSW_HV*(DSW_IDX)P.n + p] = HV + P.dt * Sfy / Dy;
 }
 
 // update_ghost_cells: west and east ghosts of row j (1..ysz)
@@ -104,7 +104,7 @@ DSW_FN void dsw_fv2_ghost_we(int j, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_TYPE *
 	DSW_CDEV NUMERIC_TYPE *Zx, DSW_DEV NUMERIC_TYPE *U,
 	DSW_CDEV int *bct, DSW_CDEV NUMERIC_TYPE *bcv)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	{
 		int i = 1;
 		int p = j*P.pitch + i;
@@ -130,7 +130,7 @@ DSW_FN void dsw_fv2_ghost_ns(int i, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_TYPE *
 	DSW_CDEV NUMERIC_TYPE *Zy, DSW_DEV NUMERIC_TYPE *U,
 	DSW_CDEV int *bct, DSW_CDEV NUMERIC_TYPE *bcv)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	{
 		int j = 1;
 		int p = j*P.pitch + i;
@@ -183,7 +183,7 @@ DSW_FN NUMERIC_TYPE dsw_fv2_limit(NUMERIC_TYPE backward_const, NUMERIC_TYPE loca
 DSW_FN void dsw_fv2_limit_cell(int i, int j, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_TYPE *DEM,
 	DSW_DEV NUMERIC_TYPE *U)
 {
-	int n = P.n, pt = P.pitch;
+	DSW_IDX n = P.n; int pt = P.pitch;
 	int p = j*pt + i;
 	DSW_DEV NUMERIC_TYPE *H = U + DSW_H*n;
 	DSW_DEV NUMERIC_TYPE *HU = U + DSW_HU*n;
@@ -205,7 +205,7 @@ DSW_FN void dsw_fv2_face_x(int i, int j, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_T
 	DSW_CDEV NUMERIC_TYPE *Zx, DSW_CDEV NUMERIC_TYPE *U, DSW_CDEV int *bct,
 	DSW_DEV NUMERIC_TYPE *F, DSW_DEV NUMERIC_TYPE *mfin, DSW_DEV NUMERIC_TYPE *mfout)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	int p = j*P.pitch + i;
 	NUMERIC_TYPE Z_neg = DEM[p];
 	NUMERIC_TYPE Z_pos = DEM[p+1];
@@ -239,7 +239,7 @@ DSW_FN void dsw_fv2_face_y(int i, int j, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_T
 	DSW_CDEV NUMERIC_TYPE *Zy, DSW_CDEV NUMERIC_TYPE *U, DSW_CDEV int *bct,
 	DSW_DEV NUMERIC_TYPE *F, DSW_DEV NUMERIC_TYPE *mfin, DSW_DEV NUMERIC_TYPE *mfout)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	int p = j*P.pitch + i;
 	int ps = p + P.pitch;
 	NUMERIC_TYPE Z_neg = DEM[ps];
@@ -289,7 +289,7 @@ DSW_FN void dsw_fv2_cell_x(int i, int j, int kind, DSW_IN(DswParams) P,
 	DSW_CDEV NUMERIC_TYPE *F, DSW_CDEV NUMERIC_TYPE *A, DSW_CDEV NUMERIC_TYPE *B,
 	DSW_DEV NUMERIC_TYPE *Uout)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	int p = j*P.pitch + i;
 	NUMERIC_TYPE Z = DEM[p];
 	NUMERIC_TYPE Zstar_w = Zx[p-1];
@@ -330,7 +330,7 @@ DSW_FN void dsw_fv2_cell_y(int i, int j, int kind, DSW_IN(DswParams) P,
 	DSW_CDEV NUMERIC_TYPE *F, DSW_CDEV NUMERIC_TYPE *A, DSW_CDEV NUMERIC_TYPE *B,
 	DSW_DEV NUMERIC_TYPE *Uout)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	int p = j*P.pitch + i;
 	int pn = p - P.pitch;
 	NUMERIC_TYPE Z = DEM[p];

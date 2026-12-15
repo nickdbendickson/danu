@@ -33,7 +33,7 @@ DSW_FN void dsw_fv1_face_x(int i, int j, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_T
 	DSW_CDEV NUMERIC_TYPE *Zx, DSW_CDEV NUMERIC_TYPE *U, DSW_CDEV int *bct,
 	DSW_DEV NUMERIC_TYPE *F, DSW_DEV NUMERIC_TYPE *mfin, DSW_DEV NUMERIC_TYPE *mfout)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	int p = j*P.pitch + i;
 	NUMERIC_TYPE Zstar_e = Zx[p];
 	DswFV Ustar_neg = dsw_star(dsw_fv(U[DSW_H*n + p], U[DSW_HU*n + p], U[DSW_HV*n + p]),
@@ -67,7 +67,7 @@ DSW_FN void dsw_fv1_cell_x(int i, int j, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_T
 	DSW_CDEV NUMERIC_TYPE *Zx, DSW_CDEV NUMERIC_TYPE *U, DSW_CDEV NUMERIC_TYPE *F,
 	DSW_DEV NUMERIC_TYPE *Uout)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	int p = j*P.pitch + i;
 	NUMERIC_TYPE F_eH = F[0*n + p], F_eHU = F[1*n + p], F_eHV = F[2*n + p];
 	NUMERIC_TYPE F_wH = F[0*n + p-1], F_wHU = F[1*n + p-1], F_wHV = F[2*n + p-1];
@@ -90,7 +90,7 @@ DSW_FN void dsw_fv1_face_y(int i, int j, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_T
 	DSW_CDEV NUMERIC_TYPE *Zy, DSW_CDEV NUMERIC_TYPE *U, DSW_CDEV int *bct,
 	DSW_DEV NUMERIC_TYPE *F, DSW_DEV NUMERIC_TYPE *mfin, DSW_DEV NUMERIC_TYPE *mfout)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	int p = j*P.pitch + i;
 	int ps = p + P.pitch;
 	NUMERIC_TYPE Zstar_s = Zy[p];
@@ -126,7 +126,7 @@ DSW_FN void dsw_fv1_cell_y(int i, int j, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_T
 	DSW_CDEV NUMERIC_TYPE *Zy, DSW_CDEV NUMERIC_TYPE *U, DSW_CDEV NUMERIC_TYPE *F,
 	DSW_CDEV NUMERIC_TYPE *Ux, DSW_DEV NUMERIC_TYPE *Uout)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	int p = j*P.pitch + i;
 	int pn = p - P.pitch;
 	NUMERIC_TYPE F_sH = F[0*n + p], F_sHU = F[1*n + p], F_sHV = F[2*n + p];

@@ -66,6 +66,15 @@ static inline double dsw_pow(double a, double b) { return pow(a, b); }
 #define DSW_SQRT(a) SQRT(a)
 #endif
 
+// 64-bit index for plane offsets (DSW_X * n). n is one plane (up to ~2.1e9 cells);
+// with int, 9*n and k*n overflow at ~2.4e8 and ~2.7e8 cells, so hold the stride
+// in 64 bits (OpenCL/Metal long and host long long are both 64-bit). Danu 2026-12-15.
+#if defined(__METAL_VERSION__) || defined(__OPENCL_VERSION__)
+typedef long DSW_IDX;
+#else
+typedef long long DSW_IDX;
+#endif
+
 // boundary kinds, the values of ESourceType in lisflood.h
 #define DSW_NONE0 0
 #define DSW_FREE1 1

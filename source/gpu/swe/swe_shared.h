@@ -33,7 +33,7 @@
 // zero_discharge, interior cell
 DSW_FN void dsw_zero_discharge(int i, int j, DSW_IN(DswParams) P, DSW_DEV NUMERIC_TYPE *U)
 {
-	int n = P.n;
+	DSW_IDX n = P.n;
 	int p = j*P.pitch + i;
 	if (U[DSW_H*n + p] < P.DepthThresh)
 	{
@@ -70,7 +70,7 @@ DSW_FN void dsw_rain_cell(int i, int j, DSW_IN(DswParams) P, DSW_CDEV NUMERIC_TY
 		else
 			rate = C(0.0);
 	}
-	U[DSW_H*P.n + p] += rate * P.dt;
+	U[DSW_H*(DSW_IDX)P.n + p] += rate * P.dt;
 }
 
 // The shared kernels; returns 0 when kid is not one of them.
@@ -199,8 +199,8 @@ DSW_FN int dsw_shared_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 				NUMERIC_TYPE m = P.max_dt;
 				for (int p = p0; p < p1; p++)
 				{
-					NUMERIC_TYPE local_dt = dsw_min_dt(P.max_dt, U[DSW_H*P.n + p],
-						U[DSW_HU*P.n + p], U[DSW_HV*P.n + p], P);
+					NUMERIC_TYPE local_dt = dsw_min_dt(P.max_dt, U[DSW_H*(DSW_IDX)P.n + p],
+						U[DSW_HU*(DSW_IDX)P.n + p], U[DSW_HV*(DSW_IDX)P.n + p], P);
 					m = DSW_FMIN(m, local_dt);
 				}
 				seg[gx] = m;
@@ -212,7 +212,7 @@ DSW_FN int dsw_shared_dispatch(int gx, int gy, DSW_IN(DswParams) P,
 		// zero_ghost_cells_north_south / _east_west (H, HU, HV)
 		if (gy == 0)
 		{
-			int n = P.n;
+			DSW_IDX n = P.n;
 			if (gx >= 1 && gx < P.pitch - 1)
 			{
 				int a = gx, b = (P.ysz + 1)*P.pitch + gx;
