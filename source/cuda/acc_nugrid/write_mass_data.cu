@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-15: mass output name built with snprintf into
+// fullpath[768] (was sprintf into char[255]); a long resrootname (up to ~511
+// chars) can no longer overflow the stack buffer.
 #include "write_mass_data.cuh"
 
 void lis::cuda::acc_nugrid::write_mass_data
@@ -34,9 +37,9 @@ void lis::cuda::acc_nugrid::write_mass_data
 //	copy_cuda(qx, d_assem_sol.qx0, sizeof(NUMERIC_TYPE) * num_finest_elems);
 //	copy_cuda(qy, d_assem_sol.qy0, sizeof(NUMERIC_TYPE) * num_finest_elems);
 
-	char fullpath[255];
+	char fullpath[768];
 
-	sprintf(fullpath, "%s%s", respath, ".mass");
+	snprintf(fullpath, sizeof(fullpath), "%s%s", respath, ".mass");
 
 	FILE* fp; // = (solver.t > 0) ? fopen(fullpath, "a") : fopen(fullpath, "w");
 

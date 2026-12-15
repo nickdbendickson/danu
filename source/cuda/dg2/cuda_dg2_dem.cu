@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-15: DG2 slope DEM name built with snprintf into
+// dem_slope[288] (was strcpy+strcat into char[256]); a 254-char DEM name can no
+// longer overflow. Mirrors source/swe/dg2/fields.cpp.
 #include "cuda_dg2_dem.cuh"
 #include "cuda_dem.cuh"
 #include "cuda_geometry.cuh"
@@ -90,9 +93,8 @@ NUMERIC_TYPE* lis::cuda::dg2::Topography::load_slope
 	int verbose
 )
 {
-	char dem_slope[256]; 
-	strcpy(dem_slope, filename);
-	strcat(dem_slope, suffix); 
+	char dem_slope[288];
+	snprintf(dem_slope, sizeof(dem_slope), "%s%s", filename, suffix);
 
 	NUMERIC_TYPE* array = lis::GhostRaster::allocate(geometry);
 

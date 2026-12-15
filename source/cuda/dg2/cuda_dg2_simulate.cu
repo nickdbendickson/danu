@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-15: DG2 start-file slope name built with snprintf into
+// h_slope[288] (was strcpy+strcat into char[256]); a 254-char start-file name
+// can no longer overflow. Mirrors source/swe/dg2/fields.cpp.
 #include "cuda_dem.cuh"
 #include "cuda_sample.cuh"
 #include "cuda_simulate.cuh"
@@ -240,9 +243,8 @@ void lis::cuda::dg2::Simulation::initialise_H_slope
 	int verbose
 )
 {
-	char h_slope[256]; 
-	strcpy(h_slope, filename);
-	strcat(h_slope, suffix); 
+	char h_slope[288];
+	snprintf(h_slope, sizeof(h_slope), "%s%s", filename, suffix);
 
 	StartFile::load(h_slope, array, geometry, pitch, offset, verbose);
 }

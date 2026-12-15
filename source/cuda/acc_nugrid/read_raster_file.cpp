@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-15: bounded the raster-header fscanf %s to %254s so a
+// long header token cannot overflow buf[255].
 #include "read_raster_file.h"
 #include <cmath>
 
@@ -25,12 +27,12 @@ void lis::cuda::acc_nugrid::read_raster_file
 		return;
 	}
 
-	fscanf(fp, "%s %d", buf, &ncols);
-	fscanf(fp, "%s %d", buf, &nrows);
-	fscanf(fp, "%s %" NUM_FMT, buf, &dummy);
-	fscanf(fp, "%s %" NUM_FMT, buf, &dummy);
-	fscanf(fp, "%s %" NUM_FMT, buf, &dummy);
-	fscanf(fp, "%s %" NUM_FMT, buf, &nodata);
+	fscanf(fp, "%254s %d", buf, &ncols);
+	fscanf(fp, "%254s %d", buf, &nrows);
+	fscanf(fp, "%254s %" NUM_FMT, buf, &dummy);
+	fscanf(fp, "%254s %" NUM_FMT, buf, &dummy);
+	fscanf(fp, "%254s %" NUM_FMT, buf, &dummy);
+	fscanf(fp, "%254s %" NUM_FMT, buf, &nodata);
 
 	for (int j = 0; j < nrows; j++)
 	{

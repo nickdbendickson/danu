@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-15: VTK output names and gzip commands built with
+// snprintf into enlarged buffers (fullpath/tmp_sys_com were char[255] written
+// by sprintf); a long resrootname can no longer overflow them.
 #include "write_soln_vtk.cuh"
 
 __host__ void lis::cuda::acc_nugrid::write_soln_vtk
@@ -12,7 +15,7 @@ __host__ void lis::cuda::acc_nugrid::write_soln_vtk
 )
 {
 	char fullpath[800] = {'\0'};
-	char tmp_sys_com[255];
+	char tmp_sys_com[820];
 
 	
 	sprintf(fullpath, "%s-%.4d%s", respath, pars.SaveNo , ".vtk");
@@ -210,7 +213,7 @@ __host__ void lis::cuda::acc_nugrid::write_soln_vtk
 	// check if we need to zip the file up
 	if (call_gzip == ON)
 	{
-		sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", fullpath);
+		snprintf(tmp_sys_com, sizeof(tmp_sys_com), "%s%s", "gzip -9 -f ", fullpath);
 		system(tmp_sys_com);
 	}
 
@@ -233,10 +236,10 @@ __host__ void lis::cuda::acc_nugrid::write_soln_vtk_with_n
 	const int& precision
 )
 {
-	char fullpath[255] = { '\0' };
-	char tmp_sys_com[255];
+	char fullpath[800] = { '\0' };
+	char tmp_sys_com[820];
 
-	sprintf(fullpath, "%s-%.4d%s", respath, pars.SaveNo, ".vtk");
+	snprintf(fullpath, sizeof(fullpath), "%s-%.4d%s", respath, pars.SaveNo, ".vtk");
 
 	FILE* fp = fopen(fullpath, "w");
 
@@ -451,7 +454,7 @@ __host__ void lis::cuda::acc_nugrid::write_soln_vtk_with_n
 	// check if we need to zip the file up
 	if (call_gzip == ON)
 	{
-		sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", fullpath);
+		snprintf(tmp_sys_com, sizeof(tmp_sys_com), "%s%s", "gzip -9 -f ", fullpath);
 		system(tmp_sys_com);
 	}
 
