@@ -1,6 +1,7 @@
-// Danu (GPL-3.0), 2026-12-15: size the gzip command buffers to the file-name
-// buffer and use snprintf, so a long dirroot/resroot (resrootname up to 511
-// chars) can no longer overflow tmp_sys_com (was char[255]).
+// Danu (GPL-3.0), 2026-12-15: gzip output files through danu_gzip_file(), which
+// builds the command in a std::string and shell-quotes the file name, so a long
+// resrootname (up to 511 chars) cannot overflow a fixed command buffer (was
+// char[255]) and a path with spaces or shell metacharacters is gzipped safely.
 /*
 *****************************************************************************
 FILE OUTPUT
@@ -20,6 +21,29 @@ in raster format.
 #include "lisflood.h"
 #include "utility.h"
 #include "sgc.h"
+
+#include <string>
+
+// Danu: gzip a file whose name may be long or hold spaces and shell characters.
+// Mirrors danu_gzip_file() in source/cuda/io.templates.cpp so every Danu output
+// path builds the command without a fixed buffer and shell-quotes the name.
+static inline void danu_gzip_file(const char *filename)
+{
+	std::string cmd = "gzip -9 -f ";
+#ifdef _WIN32
+	cmd += '"'; cmd += filename; cmd += '"';
+#else
+	cmd += '\'';
+	for (const char *c = filename; *c; c++)
+	{
+		if (*c == '\'') cmd += "'\\''";
+		else cmd += *c;
+	}
+	cmd += '\'';
+#endif
+	if (system(cmd.c_str()) != 0)
+		fprintf(stderr, "Warning: %s failed\n", cmd.c_str());
+}
 
 void write_ascfile(const char *root, int SaveNumber, const char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *dem, int outflag, States *Statesptr, Pars *Parptr)
 {
@@ -57,7 +81,6 @@ Pars *Parptr - pointer to Parameters structure
   NUMERIC_TYPE temp;
   FILE *fp;
   char fnam[800];
-  char tmp_sys_com[832];
   char num_fmt[255];
   strcpy(num_fmt, format_specifier);
   strcat(num_fmt, NUM_FMT);
@@ -181,8 +204,7 @@ Pars *Parptr - pointer to Parameters structure
   // check if we need to zip the file up
   if(Statesptr->call_gzip==ON) 
   {
-    snprintf(tmp_sys_com, sizeof(tmp_sys_com),"%s%s","gzip -9 -f ",fnam);
-    system(tmp_sys_com);
+    danu_gzip_file(fnam);
   }
 
   return;
@@ -210,7 +232,6 @@ Pars *Parptr - pointer to Parameters structure
 	NUMERIC_TYPE temp;
 	FILE* fp;
 	char fnam[800];
-	char tmp_sys_com[832];
 	char num_fmt[255];
 	strcpy(num_fmt, format_specifier);
 	strcat(num_fmt, NUM_FMT);
@@ -271,8 +292,7 @@ Pars *Parptr - pointer to Parameters structure
 	// check if we need to zip the file up
 	if (Statesptr->call_gzip == ON)
 	{
-		snprintf(tmp_sys_com, sizeof(tmp_sys_com), "%s%s", "gzip -9 -f ", fnam);
-		system(tmp_sys_com);
+		danu_gzip_file(fnam);
 	}
 
 	return;
@@ -298,7 +318,6 @@ vector<int> *RiversIndexVecPtr, int *RiversIndexPtr	- CCS River index vectors fo
   int chseg,j,pi,pj;
  
   char fnam[800];
-  char tmp_sys_com[832];
   ChannelSegmentType *csptr; // temporary pointer to one segment of channel
   int nriv, low, high; // CCS for multiple river loop.
   
@@ -381,8 +400,7 @@ vector<int> *RiversIndexVecPtr, int *RiversIndexPtr	- CCS River index vectors fo
 			// check if we need to zip the file up
 			if (Statesptr->call_gzip == ON)
 			{
-				snprintf(tmp_sys_com, sizeof(tmp_sys_com), "%s%s", "gzip -9 -f ", fnam);
-				system(tmp_sys_com);
+				danu_gzip_file(fnam);
 			}
 		}
 	}
@@ -645,7 +663,6 @@ Pars *Parptr - pointer to Parameters structure
   NUMERIC_TYPE temp;
   FILE *fp;
   char fnam[800];
-  char tmp_sys_com[832];
 
   // check if there is a savenumber to add and create filename
   if(SaveNumber>=0 && SaveNumber<=9999)	sprintf(fnam,"%s-%.4d%s",root,SaveNumber,extension);
@@ -696,8 +713,7 @@ Pars *Parptr - pointer to Parameters structure
   // check if we need to zip the file up
   if(Statesptr->call_gzip==ON) 
   {
-    snprintf(tmp_sys_com, sizeof(tmp_sys_com),"%s%s","gzip -9 -f ",fnam);
-    system(tmp_sys_com);
+    danu_gzip_file(fnam);
   }
   return;
 }
