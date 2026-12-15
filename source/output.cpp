@@ -31,6 +31,16 @@ static inline void danu_gzip_file(const char *filename)
 {
 	std::string cmd = "gzip -9 -f ";
 #ifdef _WIN32
+	// cmd.exe expands %VAR% even inside double quotes and there is no reliable
+	// way to quote a '%' for system(), so a name holding one could gzip the
+	// wrong path; skip it (the file stays written, just uncompressed) rather
+	// than risk the wrong target (Danu 2026-12-15).
+	for (const char *c = filename; *c; c++)
+		if (*c == '%')
+		{
+			fprintf(stderr, "Warning: not gzipping %s (name contains '%%')\n", filename);
+			return;
+		}
 	cmd += '"'; cmd += filename; cmd += '"';
 #else
 	cmd += '\'';
