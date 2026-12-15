@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-15: output file names written with snprintf into
+// fnam[800] (were sprintf), so a long root (e.g. an operator path passed
+// through DG2downscale) cannot overflow the name buffer.
 // Danu (GPL-3.0), 2026-12-15: gzip output files through danu_gzip_file(), which
 // builds the command in a std::string and shell-quotes the file name, so a long
 // resrootname (up to 511 chars) cannot overflow a fixed command buffer (was
@@ -97,9 +100,9 @@ Pars *Parptr - pointer to Parameters structure
   strcat(num_fmt, "\t");
 
   // check if there is a savenumber to add and create filename
-  if(SaveNumber>=0 && SaveNumber<= 9999)	sprintf(fnam,"%s-%.4d%s",root,SaveNumber,extension);
-  else if  (SaveNumber>9999)				sprintf(fnam,"%s-%d%s",root,SaveNumber,extension);
-  else 										sprintf(fnam,"%s%s",root,extension);
+  if(SaveNumber>=0 && SaveNumber<= 9999)	snprintf(fnam, sizeof(fnam),"%s-%.4d%s",root,SaveNumber,extension);
+  else if  (SaveNumber>9999)				snprintf(fnam, sizeof(fnam),"%s-%d%s",root,SaveNumber,extension);
+  else 										snprintf(fnam, sizeof(fnam),"%s%s",root,extension);
 
   // open file
   fp=fopen(fnam,"wb");
@@ -248,9 +251,9 @@ Pars *Parptr - pointer to Parameters structure
 	strcat(num_fmt, "\t");
 
 	// check if there is a savenumber to add and create filename
-	if (SaveNumber >= 0 && SaveNumber <= 9999)	sprintf(fnam, "%s-%.4d%s", root, SaveNumber, extension);
-	else if (SaveNumber > 9999)				sprintf(fnam, "%s-%d%s", root, SaveNumber, extension);
-	else 										sprintf(fnam, "%s%s", root, extension);
+	if (SaveNumber >= 0 && SaveNumber <= 9999)	snprintf(fnam, sizeof(fnam), "%s-%.4d%s", root, SaveNumber, extension);
+	else if (SaveNumber > 9999)				snprintf(fnam, sizeof(fnam), "%s-%d%s", root, SaveNumber, extension);
+	else 										snprintf(fnam, sizeof(fnam), "%s%s", root, extension);
 
 	// open file
 	fp = fopen(fnam, "wb");
@@ -346,9 +349,9 @@ vector<int> *RiversIndexVecPtr, int *RiversIndexPtr	- CCS River index vectors fo
 		  }
 
 		  // check if there is a savenumber to add and create filename
-		  if(SaveNumber>=0 && SaveNumber<=9999)	sprintf(fnam,"%s-river%i-%.4d%s",root,nriv,SaveNumber,extension);
-		  else if  (SaveNumber>9999)			sprintf(fnam,"%s-river%i-%d%s",root,nriv,SaveNumber,extension);
-		  else 									sprintf(fnam,"%s-river%i-%s",root,nriv,extension);
+		  if(SaveNumber>=0 && SaveNumber<=9999)	snprintf(fnam, sizeof(fnam),"%s-river%i-%.4d%s",root,nriv,SaveNumber,extension);
+		  else if  (SaveNumber>9999)			snprintf(fnam, sizeof(fnam),"%s-river%i-%d%s",root,nriv,SaveNumber,extension);
+		  else 									snprintf(fnam, sizeof(fnam),"%s-river%i-%s",root,nriv,extension);
 
 		  // open file
 		  fp=fopen(fnam,"wb");
@@ -555,9 +558,9 @@ Pars *Parptr - pointer to Parameters structure
   //char tmp_sys_com[255];
 
   // check if there is a savenumber to add and create filename
-  if(SaveNumber>=0 && SaveNumber<=9999)	sprintf(fnam,"%s-%.4d%s",root,SaveNumber,extension);
-  else if  (SaveNumber>9999)			sprintf(fnam,"%s-%d%s",root,SaveNumber,extension);
-  else 									sprintf(fnam,"%s%s",root,extension);
+  if(SaveNumber>=0 && SaveNumber<=9999)	snprintf(fnam, sizeof(fnam),"%s-%.4d%s",root,SaveNumber,extension);
+  else if  (SaveNumber>9999)			snprintf(fnam, sizeof(fnam),"%s-%d%s",root,SaveNumber,extension);
+  else 									snprintf(fnam, sizeof(fnam),"%s%s",root,extension);
 
   // open file
   fp=fopen(fnam,"wb");
@@ -675,9 +678,9 @@ Pars *Parptr - pointer to Parameters structure
   char fnam[800];
 
   // check if there is a savenumber to add and create filename
-  if(SaveNumber>=0 && SaveNumber<=9999)	sprintf(fnam,"%s-%.4d%s",root,SaveNumber,extension);
-  else if (SaveNumber>9999)				sprintf(fnam,"%s-%d%s",root,SaveNumber,extension);
-  else 									sprintf(fnam,"%s%s",root,extension);
+  if(SaveNumber>=0 && SaveNumber<=9999)	snprintf(fnam, sizeof(fnam),"%s-%.4d%s",root,SaveNumber,extension);
+  else if (SaveNumber>9999)				snprintf(fnam, sizeof(fnam),"%s-%d%s",root,SaveNumber,extension);
+  else 									snprintf(fnam, sizeof(fnam),"%s%s",root,extension);
 
   // open file
   fp=fopen(fnam,"wb");
@@ -749,9 +752,9 @@ Pars *Parptr - pointer to Parameters structure
   //char tmp_sys_com[255];
 
   // check if there is a savenumber to add and create filename
-  if(SaveNumber>=0 && SaveNumber<=9999)	sprintf(fnam,"%s-%.4d%s",root,SaveNumber,extension);
-  else if (SaveNumber>9999)				sprintf(fnam,"%s-%d%s",root,SaveNumber,extension);
-  else 									sprintf(fnam,"%s%s",root,extension);
+  if(SaveNumber>=0 && SaveNumber<=9999)	snprintf(fnam, sizeof(fnam),"%s-%.4d%s",root,SaveNumber,extension);
+  else if (SaveNumber>9999)				snprintf(fnam, sizeof(fnam),"%s-%d%s",root,SaveNumber,extension);
+  else 									snprintf(fnam, sizeof(fnam),"%s%s",root,extension);
   // open file
   fp=fopen(fnam,"wb");
   // check file opened ok, if not give warning and exit function
