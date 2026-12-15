@@ -1,4 +1,6 @@
 #include "read_keyword_real.h"
+// Danu (GPL-3.0), 2026-12-15: sscanf %s into keyword_buf[128] was unbounded; a token >127 chars
+// overflowed. Bounded to %127s.
 
 real read_keyword_real
 (
@@ -35,7 +37,7 @@ real read_keyword_real
 			return C(0.0);
 		}
 
-		sscanf(line_buf, "%s %" NUM_FRMT, keyword_buf, &value);
+		sscanf(line_buf, "%127s %" NUM_FRMT, keyword_buf, &value);
 	}
 
 	fclose(fp);

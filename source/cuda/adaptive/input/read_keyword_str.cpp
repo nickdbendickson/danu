@@ -1,4 +1,6 @@
 #include "read_keyword_str.h"
+// Danu (GPL-3.0), 2026-12-15: sscanf %s read keyword and value (caller char[128] buffers) unbounded;
+// a token >127 chars overflowed. Bounded both fields to %127s.
 
 void read_keyword_str
 (
@@ -35,7 +37,7 @@ void read_keyword_str
 			return;
 		}
 
-		sscanf(line_buf, "%s %s", keyword_buf, value_buf);
+		sscanf(line_buf, "%127s %127s", keyword_buf, value_buf);
 	}
 
 	fclose(fp);

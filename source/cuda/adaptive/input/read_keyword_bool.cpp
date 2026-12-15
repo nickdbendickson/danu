@@ -1,4 +1,6 @@
 #include "read_keyword_bool.h"
+// Danu (GPL-3.0), 2026-12-15: sscanf %s into keyword_buf[128] was unbounded; a token >127 chars
+// overflowed. Bounded to %127s.
 
 bool read_keyword_bool
 (
@@ -33,7 +35,7 @@ bool read_keyword_bool
 			return false;
 		}
 
-		sscanf(line_buf, "%s", keyword_buf);
+		sscanf(line_buf, "%127s", keyword_buf);
 	}
 
 	fclose(fp);

@@ -1,4 +1,6 @@
 #include "read_keyword_int.h"
+// Danu (GPL-3.0), 2026-12-15: sscanf %s into keyword_buf[128] was unbounded; a token >127 chars
+// overflowed. Bounded to %127s.
 
 int read_keyword_int
 (
@@ -35,7 +37,7 @@ int read_keyword_int
 			return 0;
 		}
 
-		sscanf(line_buf, "%s %d", keyword_buf, &value);
+		sscanf(line_buf, "%127s %d", keyword_buf, &value);
 	}
 
 	fclose(fp);

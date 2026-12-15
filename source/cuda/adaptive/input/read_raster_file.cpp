@@ -1,4 +1,6 @@
 #include "../input/read_raster_file.h"
+// Danu (GPL-3.0), 2026-12-15: fscanf %s read file-controlled header labels into buf[255] unbounded;
+// a label >254 chars overflowed. Bounded every header read to %254s.
 
 void read_raster_file
 (
@@ -23,12 +25,12 @@ void read_raster_file
 		return;
 	}
 
-	fscanf(fp, "%s %d", buf, &ncols);
-	fscanf(fp, "%s %d", buf, &nrows);
-	fscanf(fp, "%s %" NUM_FRMT, buf, &dummy);
-	fscanf(fp, "%s %" NUM_FRMT, buf, &dummy);
-	fscanf(fp, "%s %" NUM_FRMT, buf, &dummy);
-	fscanf(fp, "%s %" NUM_FRMT, buf, &dummy);
+	fscanf(fp, "%254s %d", buf, &ncols);
+	fscanf(fp, "%254s %d", buf, &nrows);
+	fscanf(fp, "%254s %" NUM_FRMT, buf, &dummy);
+	fscanf(fp, "%254s %" NUM_FRMT, buf, &dummy);
+	fscanf(fp, "%254s %" NUM_FRMT, buf, &dummy);
+	fscanf(fp, "%254s %" NUM_FRMT, buf, &dummy);
 
 	for (int j = 0; j < nrows; j++)
 	{
