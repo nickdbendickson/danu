@@ -1,3 +1,4 @@
+// Danu (GPL-3.0), 2026-12-15: bounded remaining sscanf %s widths to destination sizes (Danu residual after #19).
 #pragma once
 
 #include "../utilities/cuda_utils.cuh"
@@ -153,7 +154,7 @@ typedef struct PointSources
 				return 0;
 			}
 
-			sscanf(str, "%s %s", buf, bcifilename);
+			sscanf(str, "%127s %31s", buf, bcifilename);
 		}
 
 		fclose(fp);
@@ -221,7 +222,7 @@ typedef struct PointSources
 				return;
 			}
 
-			sscanf(str, "%s %s", buf, bcifilename);
+			sscanf(str, "%127s %31s", buf, bcifilename);
 		}
 
 		fclose(fp);
@@ -248,7 +249,7 @@ typedef struct PointSources
 		{
 			fgets(str, sizeof(str), fp);
 
-			sscanf(str, "%c %" NUM_FRMT " %" NUM_FRMT " %s", &point, &x_stage, &y_stage, inlet_type_buf);
+			sscanf(str, "%c %" NUM_FRMT " %" NUM_FRMT " %7s", &point, &x_stage, &y_stage, inlet_type_buf);
 
 			if (point == 'P')
 			{
@@ -260,22 +261,22 @@ typedef struct PointSources
 				if ( !strncmp(inlet_type_buf, "HFIX", 4) )
 				{
 					h_src_types[srcs_counted] = HFIX;
-					sscanf(str, "%c %" NUM_FRMT " %" NUM_FRMT " %s %" NUM_FRMT, &point, &x_stage, &y_stage, inlet_type_buf, &h_srcs[srcs_counted]);
+					sscanf(str, "%c %" NUM_FRMT " %" NUM_FRMT " %7s %" NUM_FRMT, &point, &x_stage, &y_stage, inlet_type_buf, &h_srcs[srcs_counted]);
 				}
 				else if ( !strncmp(inlet_type_buf, "HVAR", 4) )
 				{
 					h_src_types[srcs_counted] = HVAR;
-					sscanf(str, "%c %" NUM_FRMT " %" NUM_FRMT " %s %s", &point, &x_stage, &y_stage, inlet_type_buf, &timeseries[srcs_counted * 32]);
+					sscanf(str, "%c %" NUM_FRMT " %" NUM_FRMT " %7s %31s", &point, &x_stage, &y_stage, inlet_type_buf, &timeseries[srcs_counted * 32]);
 				}
 				else if ( !strncmp(inlet_type_buf, "QFIX", 4) )
 				{
 					h_src_types[srcs_counted] = QFIX;
-					sscanf(str, "%c %" NUM_FRMT " %" NUM_FRMT " %s %" NUM_FRMT, &point, &x_stage, &y_stage, inlet_type_buf, &h_srcs[srcs_counted]);
+					sscanf(str, "%c %" NUM_FRMT " %" NUM_FRMT " %7s %" NUM_FRMT, &point, &x_stage, &y_stage, inlet_type_buf, &h_srcs[srcs_counted]);
 				}
 				else if ( !strncmp(inlet_type_buf, "QVAR", 4) )
 				{
 					h_src_types[srcs_counted] = QVAR;
-					sscanf(str, "%c %" NUM_FRMT " %" NUM_FRMT " %s %s", &point, &x_stage, &y_stage, inlet_type_buf, &timeseries[srcs_counted * 32]);
+					sscanf(str, "%c %" NUM_FRMT " %" NUM_FRMT " %7s %31s", &point, &x_stage, &y_stage, inlet_type_buf, &timeseries[srcs_counted * 32]);
 				}
 
 				srcs_counted++;
@@ -332,7 +333,7 @@ typedef struct PointSources
 				exit(-1);
 			}
 
-			sscanf(str, "%s %s", buf, bdyfilename);
+			sscanf(str, "%127s %63s", buf, bdyfilename);
 		}
 
 		fclose(fp);
@@ -358,14 +359,14 @@ typedef struct PointSources
 				exit(-1);
 			}
 
-			sscanf(str, "%s", buf);
+			sscanf(str, "%127s", buf);
 		}
 
 		int num_rows_timeseries = 0;
 
 		fgets(str, sizeof(str), fp);
 
-		sscanf(str, "%d %s", &num_rows_timeseries, buf);
+		sscanf(str, "%d %127s", &num_rows_timeseries, buf);
 
 		int time_multiplier = ( !strncmp(buf, "seconds", 7) ) ? 1 : ( !strncmp(buf, "minutes", 7) ) ? 60 : 3600;
 

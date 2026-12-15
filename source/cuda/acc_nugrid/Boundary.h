@@ -1,3 +1,4 @@
+// Danu (GPL-3.0), 2026-12-15: bounded remaining sscanf %s widths to destination sizes (Danu residual after #19).
 #pragma once
 
 #include "cuda_runtime.h"
@@ -145,7 +146,7 @@ typedef struct Boundary
 				return 0;
 			}
 
-			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s", &filedir, &lower, &upper, bdytype_buf);
+			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s", &filedir, &lower, &upper, bdytype_buf);
 		}
 
 		fclose(fp);
@@ -282,7 +283,7 @@ typedef struct Boundary
 				return;
 			}
 
-			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s", &filedir, &lower, &upper, bdytype_buf);
+			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s", &filedir, &lower, &upper, bdytype_buf);
 		}
 
 		fclose(fp);
@@ -338,27 +339,27 @@ typedef struct Boundary
 		else if ( !strncmp(bdytype_buf, "FREE", 4) )
 		{
 			bdytype = FREE;
-			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %" NUM_FMT, &filedir, &lower, &upper, bdytype_buf, &inlet);
+			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %" NUM_FMT, &filedir, &lower, &upper, bdytype_buf, &inlet);
 		}
 		else if ( !strncmp(bdytype_buf, "HFIX", 4) )
 		{
 			bdytype = HFIX;
-			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %" NUM_FMT, &filedir, &lower, &upper, bdytype_buf, &inlet);
+			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %" NUM_FMT, &filedir, &lower, &upper, bdytype_buf, &inlet);
 		}
 		else if ( !strncmp(bdytype_buf, "HVAR", 4) )
 		{
 			bdytype = HVAR;
-			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %s", &filedir, &lower, &upper, bdytype_buf, timeseries);
+			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %31s", &filedir, &lower, &upper, bdytype_buf, timeseries);
 		}
 		else if ( !strncmp(bdytype_buf, "QFIX", 4) )
 		{
 			bdytype = QFIX;
-			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %" NUM_FMT, &filedir, &lower, &upper, bdytype_buf, &inlet);
+			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %" NUM_FMT, &filedir, &lower, &upper, bdytype_buf, &inlet);
 		}
 		else if ( !strncmp(bdytype_buf, "QVAR", 4) )
 		{
 			bdytype = QVAR;
-			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %s", &filedir, &lower, &upper, bdytype_buf, timeseries);
+			sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %31s", &filedir, &lower, &upper, bdytype_buf, timeseries);
 		}
 
 		this->start   = (lower - origin) / pars.dx;
@@ -408,14 +409,14 @@ typedef struct Boundary
 				exit(-1);
 			}
 
-			sscanf(str, "%s", buf);
+			sscanf(str, "%63s", buf);
 		}
 
 		int num_rows_timeseries = 0;
 
 		fgets(str, sizeof(str), fp);
 
-		sscanf(str, "%d %s", &num_rows_timeseries, buf);
+		sscanf(str, "%d %63s", &num_rows_timeseries, buf);
 
 		int time_multiplier = ( !strncmp(buf, "seconds", 7) ) ? 1 : ( !strncmp(buf, "minutes", 7) ) ? 60 : 3600;
 

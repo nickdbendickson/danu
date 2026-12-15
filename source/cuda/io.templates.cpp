@@ -8,14 +8,13 @@ static inline void danu_gzip_file(const char* filename)
 {
 	std::string cmd = "gzip -9 -f ";
 #ifdef _WIN32
-	// cmd.exe expands %VAR% even inside double quotes and there is no reliable
-	// way to quote a '%' for system(), so a name holding one could gzip the
-	// wrong path; skip it (the file stays written, just uncompressed) rather
-	// than risk the wrong target (Danu 2026-12-15).
+	// cmd.exe expands %VAR% even inside double quotes and an embedded '"' closes
+	// the quoted region, so refuse names holding '%' or '"' rather than risk
+	// the wrong target (Danu 2026-12-15).
 	for (const char *c = filename; *c; c++)
-		if (*c == '%')
+		if (*c == '%' || *c == '"')
 		{
-			fprintf(stderr, "Warning: not gzipping %s (name contains '%%')\n", filename);
+			fprintf(stderr, "Warning: not gzipping %s (name contains '%%' or a double quote)\n", filename);
 			return;
 		}
 	cmd += '"'; cmd += filename; cmd += '"';

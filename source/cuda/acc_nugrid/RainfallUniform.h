@@ -1,3 +1,4 @@
+// Danu (GPL-3.0), 2026-12-15: bounded remaining sscanf %s widths to destination sizes (Danu residual after #19).
 #pragma once
 
 #include "cuda_runtime.h"
@@ -47,7 +48,7 @@ typedef struct RainfallUniform
 		char* timeseriesptr = timeseries;
 
 		fgets(str, sizeof(str), fp);
-		sscanf(str, "%s", buf);
+		sscanf(str, "%31s", buf);
 
 		NUMERIC_TYPE value_1 = C(0.0);
 		NUMERIC_TYPE value_2 = C(0.0);
@@ -60,7 +61,7 @@ typedef struct RainfallUniform
 
 		fgets(str, sizeof(str), fp);
 
-		sscanf(str, "%d %s", &num_rows_timeseries, buf);
+		sscanf(str, "%d %31s", &num_rows_timeseries, buf);
 
 		time_multiplier = (!strncmp(buf, "seconds", 7)) ? 1 : (!strncmp(buf, "minutes", 7)) ? 60 : 3600;
 
