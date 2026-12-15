@@ -1,4 +1,7 @@
 #include "cuda_simulate.cuh"
+// Danu (GPL-3.0), 2026-12-15: Qx/Qy start-file names now built with snprintf
+// instead of unbounded strcpy+strcat (hu/hv_startfile[800] already fit the
+// char[256] startfilename, but this drops the reliance on that size invariant).
 #include "cuda_util.cuh"
 #include "cuda_unifiedallocator.cuh"
 #include "io.h"
@@ -83,12 +86,10 @@ void lis::cuda::Simulation::initialise_discharge
 	if (states.startq2d == ON)
 	{
 		char hu_startfile[800];
-		strcpy(hu_startfile, startfilename);
-		strcat(hu_startfile, ".Qx");
+		snprintf(hu_startfile, sizeof(hu_startfile), "%s%s", startfilename, ".Qx");
 
 		char hv_startfile[800];
-		strcpy(hv_startfile, startfilename);
-		strcat(hv_startfile, ".Qy");
+		snprintf(hv_startfile, sizeof(hv_startfile), "%s%s", startfilename, ".Qy");
 
 		StartFile::load(hu_startfile, HU, geometry, pitch, offset, verbose);
 		StartFile::load(hv_startfile, HV, geometry, pitch, offset, verbose);

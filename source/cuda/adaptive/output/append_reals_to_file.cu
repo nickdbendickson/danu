@@ -1,4 +1,6 @@
 #include "append_reals_to_file.cuh"
+// Danu (GPL-3.0), 2026-12-15: .csv path now built with snprintf instead of
+// unbounded sprintf (fullpath[255] already fit the short literal names).
 
 __host__
 void append_reals_to_file
@@ -26,7 +28,7 @@ void append_reals_to_file
 
 	char fullpath[255] = {'\0'};
 
-	sprintf(fullpath, "%s%s%s", dirroot, filename, ".csv");
+	snprintf(fullpath, sizeof(fullpath), "%s%s%s", dirroot, filename, ".csv");
 
 	fp = (first_t_step) ? fopen(fullpath, "w") : fopen(fullpath, "a");
 
