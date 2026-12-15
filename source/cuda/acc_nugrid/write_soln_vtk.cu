@@ -16,9 +16,9 @@ static inline void danu_gzip_file(const char* filename)
 	std::string cmd = "gzip -9 -f ";
 #ifdef _WIN32
 	for (const char* c = filename; *c; c++)
-		if (*c == '%')
+		if (*c == '%' || *c == '"')
 		{
-			fprintf(stderr, "Warning: not gzipping %s (name contains '%%')\n", filename);
+			fprintf(stderr, "Warning: not gzipping %s (name contains '%%' or a double quote)\n", filename);
 			return;
 		}
 	cmd += '"'; cmd += filename; cmd += '"';

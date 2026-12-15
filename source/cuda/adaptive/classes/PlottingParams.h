@@ -4,7 +4,7 @@
 // dirroot to system() unquoted, so a space or shell metacharacter in dirroot
 // (from the input file or -dirroot) could inject commands. It now builds the
 // command in a std::string and shell-quotes dirroot (POSIX single-quote
-// escape; on Windows refuse a name with '%'), mirroring danu_gzip_file() in
+// escape; on Windows refuse a name with '%' or '"'), mirroring danu_gzip_file()
 // source/cuda/io.templates.cpp.
 
 #include "../input/read_keyword_bool.h"
@@ -65,9 +65,9 @@ typedef struct PlottingParams
 		std::string cmd = "mkdir ";
 #ifdef _WIN32
 		for (const char* c = this->dirroot; *c; c++)
-			if (*c == '%')
+			if (*c == '%' || *c == '"')
 			{
-				fprintf(stderr, "Warning: not creating directory %s (name contains '%%')\n", this->dirroot);
+				fprintf(stderr, "Warning: not creating directory %s (name contains '%%' or a double quote)\n", this->dirroot);
 				return;
 			}
 		cmd += '"'; cmd += this->dirroot; cmd += '"';
