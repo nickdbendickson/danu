@@ -68,6 +68,7 @@ class OpenClDevice : public Device
 	cl_kernel kern[2];
 	cl_mem mem[B_COUNT];
 	void *host[B_COUNT];
+	void *mapped[B_COUNT];   // pointer clEnqueueMapBuffer returned (need not equal host[])
 	size_t bytes[B_COUNT];
 	size_t local2[2], local1;
 	std::string devname;
@@ -89,7 +90,12 @@ class OpenClDevice : public Device
 		// DANU_OPENCL_DEVICE=n picks the n-th device over all platforms;
 		// otherwise the first GPU, else the first device of any kind
 		const char *want = getenv("DANU_OPENCL_DEVICE");
-		int wanted = want ? atoi(want) : -1;
+		// Only an all-digit value selects a device; anything else (e.g. "0abc",
+		// "+1", a trailing space) leaves wanted = -1 so no device matches and the
+		// default is used, matching the warning below (Danu 2026-12-15).
+		bool want_numeric = want && *want;
+		for (const char *s = want; want_numeric && *s; s++) if (*s < '0' || *s > '9') want_numeric = false;
+		int wanted = want_numeric ? atoi(want) : -1;
 		int idx = 0;
 		cl_device_id any = NULL, gpu = NULL, chosen = NULL;
 		for (cl_uint p = 0; p < np; p++)
@@ -113,6 +119,8 @@ class OpenClDevice : public Device
 				if (!gpu && (t & CL_DEVICE_TYPE_GPU)) gpu = devs[d];
 			}
 		}
+		if (want && !chosen)
+			printf("Danu OpenCL: DANU_OPENCL_DEVICE=\"%s\" is not a device index 0..%d; using the default device\n", want, idx - 1);
 		dev = chosen ? chosen : (gpu ? gpu : any);
 		return dev != NULL;
 	}
@@ -133,7 +141,7 @@ public:
 		ctx(NULL), dev(NULL), q(NULL), prog(NULL)
 	{
 		kern[0] = kern[1] = NULL;
-		for (int s = 0; s < B_COUNT; s++) { mem[s] = NULL; host[s] = NULL; bytes[s] = 0; }
+		for (int s = 0; s < B_COUNT; s++) { mem[s] = NULL; host[s] = NULL; mapped[s] = NULL; bytes[s] = 0; }
 		if (sizeof(NUMERIC_TYPE) != 4)
 		{
 			printf("Danu OpenCL: only the single-precision build runs on OpenCL\n");
@@ -218,7 +226,7 @@ public:
 		return true;
 	}
 
-	void *ptr(int id) { return host[id]; }
+	void *ptr(int id) { return host_owned ? mapped[id] : host[id]; }
 
 	void run(const DswParams &P, int gx, int gy, int u, int a, int b, int out)
 	{
@@ -259,13 +267,20 @@ public:
 		for (int s = 0; s < B_COUNT; s++)
 		{
 			if (!mem[s]) continue;
+			// For a CL_MEM_USE_HOST_PTR buffer mapped at offset 0 the spec says
+			// the returned pointer is derived from host[s], i.e. normally host[s]
+			// itself. We still use whatever pointer the map returns (and unmap
+			// that same pointer in host_end) rather than assuming identity, so a
+			// non-zero offset or a driver that stages the map is handled too
+			// (Danu 2026-12-15).
 			void *p = clEnqueueMapBuffer(q, mem[s], CL_FALSE, CL_MAP_READ | CL_MAP_WRITE,
 				0, bytes[s], 0, NULL, NULL, &e);
-			if (e != CL_SUCCESS || p != host[s])
+			if (e != CL_SUCCESS || !p)
 			{
 				printf("\nDanu OpenCL: map failed (%d); results are not reliable\n", (int)e);
 				exit(1);
 			}
+			mapped[s] = p;
 		}
 		clFinish(q);
 		host_owned = true;
@@ -275,20 +290,24 @@ public:
 	{
 		if (!host_owned) return;
 		for (int s = 0; s < B_COUNT; s++)
-			if (mem[s]) clEnqueueUnmapMemObject(q, mem[s], host[s], 0, NULL, NULL);
+			if (mem[s] && mapped[s]) { clEnqueueUnmapMemObject(q, mem[s], mapped[s], 0, NULL, NULL); mapped[s] = NULL; }
 		host_owned = false;
 	}
 
 	void read(int id, void *dst, size_t n)
 	{
-		if (host_owned) { memcpy(dst, host[id], n); return; }
+		if (host_owned) { memcpy(dst, mapped[id], n); return; }
 		check(clEnqueueReadBuffer(q, mem[id], CL_TRUE, 0, n, dst, 0, NULL, NULL), "read");
+		// a failed transfer would leave the caller using stale data (e.g. the
+		// adaptive-dt reduction); stop instead (Danu 2026-12-15).
+		if (!ok) { printf("Danu OpenCL: device read failed; stopping\n"); exit(1); }
 	}
 
 	void write(int id, const void *src, size_t n)
 	{
-		if (host_owned) { memcpy(host[id], src, n); return; }
+		if (host_owned) { memcpy(mapped[id], src, n); return; }
 		check(clEnqueueWriteBuffer(q, mem[id], CL_TRUE, 0, n, src, 0, NULL, NULL), "write");
+		if (!ok) { printf("Danu OpenCL: device write failed; stopping\n"); exit(1); }
 	}
 };
 

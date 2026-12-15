@@ -1,0 +1,36 @@
+name: CodeQL
+# Danu 2026-12-15: static analysis of the native C/C++ sources (the host side of
+# LISFLOOD-FP and the Danu CPU/OpenCL back ends). CodeQL on a hosted Linux runner
+# cannot build the CUDA (.cu) or Metal (.mm/.metal) paths, so those are not
+# covered here; the shared kernel bodies are still analysed when compiled as C++.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 7 * * 2"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      security-events: write   # upload results to code scanning
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: sudo apt-get update && sudo apt-get install -y libnuma-dev libnetcdf-dev ocl-icd-opencl-dev
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: c-cpp
+          build-mode: manual
+      - name: Build single precision with the OpenCL back ends
+        run: |
+          cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake
+          cmake --build build -j4 --target lisflood
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "/language:c-cpp"

@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-15: size the NetCDF output name to resrootname (up to
+// 511 chars) and use snprintf, so "<resrootname>.nc" can no longer overflow it.
 #include "lis2_output.h"
 #include "file_tool.h"
 #include "sgm_fast.h"
@@ -153,8 +155,8 @@ void write_regular_output(const char * resrootname, const int grid_cols, const i
 
 		if (output_params->netcdf_out == ON && output_params->netcdf_state.init_done == OFF)
 		{
-			char netcdf_filename[512];
-			sprintf(netcdf_filename, "%s.nc", resrootname);
+			char netcdf_filename[520];
+			snprintf(netcdf_filename, sizeof(netcdf_filename), "%s.nc", resrootname);
 
 			StartNetCDF(grid_cols, grid_rows, netcdf_filename, &output_params->netcdf_state, save_depth, save_elev, save_Qs, save_Velocity, save_sub_grid_Velocity, save_sub_grid);
 		}

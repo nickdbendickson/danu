@@ -7,7 +7,7 @@
 # The build has no NetCDF (the NetCDF rain case is left out). Needs the GPU
 # driver's OpenCL runtime (the normal graphics driver installs it).
 $ErrorActionPreference = 'Continue'
-$Branch = if ($env:BRANCH) { $env:BRANCH } else { 'cursor/hardware-and-gaps-d139' }
+$Branch = if ($env:BRANCH) { $env:BRANCH } else { 'main' }
 $Repo = 'nickdbendickson/danu'
 $Here = Join-Path $HOME 'DamSuite\kit'
 New-Item -ItemType Directory -Force -Path $Here | Out-Null

@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-15: DG2 slope-file names built with snprintf into larger buffers (were
+// char[256] strcpy+strcat, overflowed for a long DEM or start-file name).
 #include "fields.h"
 #include "../input.h"
 #include "../fields.h"
@@ -147,12 +149,10 @@ void dg2::read_dem_slopes
 	const int verbose
 )
 {
-	char dem1x[256];
-	char dem1y[256];
-	strcpy(dem1x, Fnameptr->demfilename);
-	strcat(dem1x, "1x");
-	strcpy(dem1y, Fnameptr->demfilename);
-	strcat(dem1y, "1y");
+	char dem1x[288];
+	char dem1y[288];
+	snprintf(dem1x, sizeof(dem1x), "%s%s", Fnameptr->demfilename, "1x");
+	snprintf(dem1y, sizeof(dem1y), "%s%s", Fnameptr->demfilename, "1y");
 	read_ascfile(dem1x, Parptr, Arrptr->DEM1x, "Loading DEM1x\n", verbose);
 	read_ascfile(dem1y, Parptr, Arrptr->DEM1y, "Loading DEM1y\n", verbose);
 }
@@ -206,12 +206,10 @@ void dg2::read_h_slopes
 	const int verbose
 )
 {
-	char h1x[256];
-	char h1y[256];
-	strcpy(h1x, Fnameptr->startfilename);
-	strcat(h1x, "1x");
-	strcpy(h1y, Fnameptr->startfilename);
-	strcat(h1y, "1y");
+	char h1x[288];
+	char h1y[288];
+	snprintf(h1x, sizeof(h1x), "%s%s", Fnameptr->startfilename, "1x");
+	snprintf(h1y, sizeof(h1y), "%s%s", Fnameptr->startfilename, "1y");
 	read_ascfile(h1x, Parptr, Arrptr->H1x, "Loading startfile 1x\n", verbose);
 	read_ascfile(h1y, Parptr, Arrptr->H1y, "Loading startfile 1y\n", verbose);
 }
@@ -224,18 +222,14 @@ void dg2::read_discharge_slopes
 	const int verbose
 )
 {
-	char hu1x[256];
-	char hu1y[256];
-	char hv1x[256];
-	char hv1y[256];
-	strcpy(hu1x, Fnameptr->startfilename);
-	strcat(hu1x, ".Qx1x");
-	strcpy(hu1y, Fnameptr->startfilename);
-	strcat(hu1y, ".Qx1y");
-	strcpy(hv1x, Fnameptr->startfilename);
-	strcat(hv1x, ".Qy1x");
-	strcpy(hv1y, Fnameptr->startfilename);
-	strcat(hv1y, ".Qy1y");
+	char hu1x[288];
+	char hu1y[288];
+	char hv1x[288];
+	char hv1y[288];
+	snprintf(hu1x, sizeof(hu1x), "%s%s", Fnameptr->startfilename, ".Qx1x");
+	snprintf(hu1y, sizeof(hu1y), "%s%s", Fnameptr->startfilename, ".Qx1y");
+	snprintf(hv1x, sizeof(hv1x), "%s%s", Fnameptr->startfilename, ".Qy1x");
+	snprintf(hv1y, sizeof(hv1y), "%s%s", Fnameptr->startfilename, ".Qy1y");
 	read_ascfile(hu1x, Parptr, Arrptr->HU1x, "Loading startfile Qx1x\n", verbose);
 	read_ascfile(hu1y, Parptr, Arrptr->HU1y, "Loading startfile Qx1y\n", verbose);
 	read_ascfile(hv1x, Parptr, Arrptr->HV1x, "Loading startfile Qy1x\n", verbose);

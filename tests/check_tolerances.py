@@ -35,7 +35,15 @@ def worst_mm(a_path, b_path):
     if len(a) != len(b):
         return float("inf")
     d = [abs(x - y) for x, y in zip(a, b) if x != na and y != nb]
-    return 1000.0 * max(d) if d else 0.0
+    if d:
+        return 1000.0 * max(d)
+    # No cell is valid in both grids. If BOTH grids are entirely dry (all
+    # NODATA) they agree, so pass; otherwise one has water the other lacks
+    # (or their wet cells are disjoint), a real difference, so fail rather
+    # than pass with 0 mm (Danu 2026-12-15).
+    if any(x != na for x in a) or any(y != nb for y in b):
+        return float("inf")
+    return 0.0
 
 
 def last(d, suffix):

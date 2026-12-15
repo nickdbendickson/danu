@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-15: time-series header/units tokens read with a width limit (were
+// unbounded sscanf into buf[32]).
 #pragma once
 
 // Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-13: nothing here needs
@@ -46,7 +48,7 @@ typedef struct Rainfall_uniform
 		char* timeseriesptr = timeseries;
 
 		fgets(str, sizeof(str), fp);
-		sscanf(str, "%s", buf);
+		sscanf(str, "%31s", buf);
 
 		NUMERIC_TYPE value_1 = C(0.0);
 		NUMERIC_TYPE value_2 = C(0.0);
@@ -59,7 +61,7 @@ typedef struct Rainfall_uniform
 
 		fgets(str, sizeof(str), fp);
 
-		sscanf(str, "%d %s", &num_rows_timeseries, buf);
+		sscanf(str, "%d %31s", &num_rows_timeseries, buf);
 
 		time_multiplier = (!strncmp(buf, "seconds", 7)) ? 1 : (!strncmp(buf, "minutes", 7)) ? 60 : 3600;
 
