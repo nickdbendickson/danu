@@ -53,6 +53,12 @@ if(METAL_FRAMEWORK AND FOUNDATION_FRAMEWORK)
                 ${CMAKE_SOURCE_DIR}/gpu/swe/dg2_dispatch.h
         COMMENT "Compiling Metal shallow-water kernels")
     add_custom_target(metal_shaders DEPENDS ${METALLIB} ${METALLIB_ACC} ${METALLIB_SWE})
+    # The three metallibs must sit next to the lisflood executable at run time
+    # (metal_swe_device.mm / metal_*_backend load them from the exe directory).
+    # The build writes them into CMAKE_BINARY_DIR beside lisflood, and
+    # release.yml packages build/*.metallib with the binary. If an install(TARGETS
+    # lisflood ...) rule is ever added, it must also install these .metallib files
+    # into the same directory. Danu 2026-12-15.
 
     add_library(lisflood-metal STATIC
         ${CMAKE_CURRENT_SOURCE_DIR}/metal_integrate.cpp

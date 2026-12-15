@@ -35,7 +35,9 @@ def worst_mm(a_path, b_path):
     if len(a) != len(b):
         return float("inf")
     d = [abs(x - y) for x, y in zip(a, b) if x != na and y != nb]
-    return 1000.0 * max(d) if d else 0.0
+    # No cell valid in both grids: the comparison verified nothing (e.g. an
+    # all-NODATA output), so fail rather than pass with 0 mm (Danu 2026-12-15).
+    return 1000.0 * max(d) if d else float("inf")
 
 
 def last(d, suffix):

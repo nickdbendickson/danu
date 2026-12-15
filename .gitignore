@@ -2,5 +2,7 @@ build/
 build*/
 work/
 quick_test_work*
+check_work*
+check_metal_work*
 __pycache__/
 .DS_Store
