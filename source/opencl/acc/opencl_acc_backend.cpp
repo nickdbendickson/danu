@@ -199,6 +199,14 @@ class OpenClAccBackend : public DanuAccBackend
 			cl_bool last = (k + 1 == moved.size()) ? CL_TRUE : CL_FALSE;
 			void *p = clEnqueueMapBuffer(q, moved[k].buf, last, CL_MAP_READ | CL_MAP_WRITE,
 				0, padded, 0, NULL, NULL, &e);
+			// A CL_MEM_USE_HOST_PTR buffer mapped at offset 0 returns a pointer
+			// derived from mem, i.e. normally mem itself (OpenCL 1.2, 5.4.3).
+			// Unlike the SWE device, the stock CPU ACC routines dereference the
+			// Arrays pointers (pointed at mem) directly, so a driver that staged
+			// the map to a different address could not be followed without
+			// re-pointing them mid-run; rather than risk silent corruption we
+			// require identity and abort cleanly if a non-conformant driver ever
+			// breaks it (Danu 2026-12-15).
 			if (e != CL_SUCCESS || p != moved[k].mem)
 			{
 				printf("\nDanu: OpenCL map failed (%d); results are not reliable\n", (int)e);
@@ -247,7 +255,12 @@ class OpenClAccBackend : public DanuAccBackend
 		// DANU_OPENCL_DEVICE=n picks the n-th device over all platforms;
 		// otherwise the first GPU, else the first device of any kind
 		const char *want = getenv("DANU_OPENCL_DEVICE");
-		int wanted = want ? atoi(want) : -1;
+		// Only an all-digit value selects a device; anything else (e.g. "0abc",
+		// "+1", a trailing space) leaves wanted = -1 so no device matches and the
+		// default is used, matching the warning below (Danu 2026-12-15).
+		bool want_numeric = want && *want;
+		for (const char *s = want; want_numeric && *s; s++) if (*s < '0' || *s > '9') want_numeric = false;
+		int wanted = want_numeric ? atoi(want) : -1;
 		int idx = 0;
 		cl_device_id any = NULL, gpu = NULL, chosen = NULL;
 		for (cl_uint p = 0; p < np; p++)
@@ -271,6 +284,8 @@ class OpenClAccBackend : public DanuAccBackend
 				if (!gpu && (t & CL_DEVICE_TYPE_GPU)) gpu = devs[d];
 			}
 		}
+		if (want && !chosen)
+			printf("OpenCL ACC: DANU_OPENCL_DEVICE=\"%s\" is not a device index 0..%d; using the default device\n", want, idx - 1);
 		dev = chosen ? chosen : (gpu ? gpu : any);
 		return dev != NULL;
 	}

@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-15: output names built with snprintf into larger buffers (were char[256]
+// strcpy of an unbounded command-line path).
 #include <cstdlib>
 #include "../swe/dg2/fields.h"
 #include "../lisflood.h"
@@ -49,15 +51,13 @@ int main(int argc, char *argv[])
 
 	int verbose = ReadVerboseMode(argc, argv);
 
-	char wd0filename[256];
-	char wd1xfilename[256];
-	char wd1yfilename[256];
+	char wd0filename[4096];
+	char wd1xfilename[4096];
+	char wd1yfilename[4096];
 
-	strcpy(wd0filename, argv[argc - 1]);
-	strcpy(wd1xfilename, argv[argc - 1]);
-	strcpy(wd1yfilename, argv[argc - 1]);
-	strcat(wd1xfilename, "1x");
-	strcat(wd1yfilename, "1y");
+	snprintf(wd0filename, sizeof(wd0filename), "%s", argv[argc - 1]);
+	snprintf(wd1xfilename, sizeof(wd1xfilename), "%s1x", argv[argc - 1]);
+	snprintf(wd1yfilename, sizeof(wd1yfilename), "%s1y", argv[argc - 1]);
 
 
 		NUMERIC_TYPE no_data_value = NULLVAL;

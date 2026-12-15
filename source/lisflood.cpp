@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-15: -resroot CLI argument read with a width limit (was unbounded
+// sscanf into res_prefix[256]).
 // Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: FV2 and DG2 run on
 // a Danu device (gpu/swe/swe_simulate.h) when the run asks for one.
 /*
@@ -315,7 +317,7 @@ int main(int argc, char *argv[])
 
 		for (i = 1; i < argc - 1; i++) if (!strcmp(argv[i], "-resroot"))
 		{
-			sscanf(argv[i + 1], "%s", ParFp.res_prefix);
+			sscanf(argv[i + 1], "%255s", ParFp.res_prefix);
 			if (verbosemode == ON) printf("Results root name reset by command line: %s\n", ParFp.res_prefix);
 		}
 

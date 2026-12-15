@@ -1,3 +1,12 @@
+// Danu (GPL-3.0), 2026-12-15: output file names are built with danu_build_fname()
+// into fnam[800] (were sprintf, then snprintf). It aborts if the name does not
+// fit rather than overflowing (sprintf) or silently truncating (snprintf), so a
+// long root (e.g. an operator path passed through DG2downscale) fails visibly
+// instead of writing a shortened or colliding output file.
+// Danu (GPL-3.0), 2026-12-15: gzip output files through danu_gzip_file(), which
+// builds the command in a std::string and shell-quotes the file name, so a long
+// resrootname (up to 511 chars) cannot overflow a fixed command buffer (was
+// char[255]) and a path with spaces or shell metacharacters is gzipped safely.
 /*
 *****************************************************************************
 FILE OUTPUT
@@ -17,6 +26,62 @@ in raster format.
 #include "lisflood.h"
 #include "utility.h"
 #include "sgc.h"
+
+#include <string>
+#include <stdarg.h>
+
+// Danu: gzip a file whose name may be long or hold spaces and shell characters.
+// Mirrors danu_gzip_file() in source/cuda/io.templates.cpp so every Danu output
+// path builds the command without a fixed buffer and shell-quotes the name.
+static inline void danu_gzip_file(const char *filename)
+{
+	std::string cmd = "gzip -9 -f ";
+#ifdef _WIN32
+	// cmd.exe expands %VAR% even inside double quotes and there is no reliable
+	// way to quote a '%' for system(), so a name holding one could gzip the
+	// wrong path; skip it (the file stays written, just uncompressed) rather
+	// than risk the wrong target (Danu 2026-12-15).
+	for (const char *c = filename; *c; c++)
+		if (*c == '%')
+		{
+			fprintf(stderr, "Warning: not gzipping %s (name contains '%%')\n", filename);
+			return;
+		}
+	cmd += '"'; cmd += filename; cmd += '"';
+#else
+	cmd += '\'';
+	for (const char *c = filename; *c; c++)
+	{
+		if (*c == '\'') cmd += "'\\''";
+		else cmd += *c;
+	}
+	cmd += '\'';
+#endif
+	if (system(cmd.c_str()) != 0)
+		fprintf(stderr, "Warning: %s failed\n", cmd.c_str());
+}
+
+// Danu (GPL-3.0), 2026-12-15: build an output file name into fnam, aborting if it
+// does not fit. snprintf() truncates silently, so without this a very long root
+// (e.g. an operator path passed through DG2downscale, up to 4095 chars) would be
+// written under a shortened name -- a missing or overwritten output instead of a
+// visible error. Matches the "...too long... Aborting" / exit convention in input.cpp.
+#if defined(__GNUC__)
+__attribute__((format(printf, 3, 4)))
+#endif
+static void danu_build_fname(char *fnam, size_t cap, const char *fmt, ...)
+{
+	va_list ap;
+	va_start(ap, fmt);
+	int n = vsnprintf(fnam, cap, fmt, ap);
+	va_end(ap);
+	if (n < 0 || (size_t)n >= cap)
+	{
+		fprintf(stderr, "ERROR: output file name too long (needs %d chars, max %d). Aborting. Shorten resroot / the downscale path.\n", n, (int)cap - 1);
+		printf("ERROR: output file name too long (needs %d chars, max %d). Aborting. Shorten resroot / the downscale path.\n", n, (int)cap - 1);
+		exit(-1);
+	}
+}
 
 void write_ascfile(const char *root, int SaveNumber, const char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *dem, int outflag, States *Statesptr, Pars *Parptr)
 {
@@ -54,16 +119,15 @@ Pars *Parptr - pointer to Parameters structure
   NUMERIC_TYPE temp;
   FILE *fp;
   char fnam[800];
-  char tmp_sys_com[255];
   char num_fmt[255];
   strcpy(num_fmt, format_specifier);
   strcat(num_fmt, NUM_FMT);
   strcat(num_fmt, "\t");
 
   // check if there is a savenumber to add and create filename
-  if(SaveNumber>=0 && SaveNumber<= 9999)	sprintf(fnam,"%s-%.4d%s",root,SaveNumber,extension);
-  else if  (SaveNumber>9999)				sprintf(fnam,"%s-%d%s",root,SaveNumber,extension);
-  else 										sprintf(fnam,"%s%s",root,extension);
+  if(SaveNumber>=0 && SaveNumber<= 9999)	danu_build_fname(fnam, sizeof(fnam),"%s-%.4d%s",root,SaveNumber,extension);
+  else if  (SaveNumber>9999)				danu_build_fname(fnam, sizeof(fnam),"%s-%d%s",root,SaveNumber,extension);
+  else 										danu_build_fname(fnam, sizeof(fnam),"%s%s",root,extension);
 
   // open file
   fp=fopen(fnam,"wb");
@@ -178,8 +242,7 @@ Pars *Parptr - pointer to Parameters structure
   // check if we need to zip the file up
   if(Statesptr->call_gzip==ON) 
   {
-    sprintf(tmp_sys_com,"%s%s","gzip -9 -f ",fnam);
-    system(tmp_sys_com);
+    danu_gzip_file(fnam);
   }
 
   return;
@@ -207,16 +270,15 @@ Pars *Parptr - pointer to Parameters structure
 	NUMERIC_TYPE temp;
 	FILE* fp;
 	char fnam[800];
-	char tmp_sys_com[255];
 	char num_fmt[255];
 	strcpy(num_fmt, format_specifier);
 	strcat(num_fmt, NUM_FMT);
 	strcat(num_fmt, "\t");
 
 	// check if there is a savenumber to add and create filename
-	if (SaveNumber >= 0 && SaveNumber <= 9999)	sprintf(fnam, "%s-%.4d%s", root, SaveNumber, extension);
-	else if (SaveNumber > 9999)				sprintf(fnam, "%s-%d%s", root, SaveNumber, extension);
-	else 										sprintf(fnam, "%s%s", root, extension);
+	if (SaveNumber >= 0 && SaveNumber <= 9999)	danu_build_fname(fnam, sizeof(fnam), "%s-%.4d%s", root, SaveNumber, extension);
+	else if (SaveNumber > 9999)				danu_build_fname(fnam, sizeof(fnam), "%s-%d%s", root, SaveNumber, extension);
+	else 										danu_build_fname(fnam, sizeof(fnam), "%s%s", root, extension);
 
 	// open file
 	fp = fopen(fnam, "wb");
@@ -268,8 +330,7 @@ Pars *Parptr - pointer to Parameters structure
 	// check if we need to zip the file up
 	if (Statesptr->call_gzip == ON)
 	{
-		sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", fnam);
-		system(tmp_sys_com);
+		danu_gzip_file(fnam);
 	}
 
 	return;
@@ -295,7 +356,6 @@ vector<int> *RiversIndexVecPtr, int *RiversIndexPtr	- CCS River index vectors fo
   int chseg,j,pi,pj;
  
   char fnam[800];
-  char tmp_sys_com[255];
   ChannelSegmentType *csptr; // temporary pointer to one segment of channel
   int nriv, low, high; // CCS for multiple river loop.
   
@@ -314,9 +374,9 @@ vector<int> *RiversIndexVecPtr, int *RiversIndexPtr	- CCS River index vectors fo
 		  }
 
 		  // check if there is a savenumber to add and create filename
-		  if(SaveNumber>=0 && SaveNumber<=9999)	sprintf(fnam,"%s-river%i-%.4d%s",root,nriv,SaveNumber,extension);
-		  else if  (SaveNumber>9999)			sprintf(fnam,"%s-river%i-%d%s",root,nriv,SaveNumber,extension);
-		  else 									sprintf(fnam,"%s-river%i-%s",root,nriv,extension);
+		  if(SaveNumber>=0 && SaveNumber<=9999)	danu_build_fname(fnam, sizeof(fnam),"%s-river%i-%.4d%s",root,nriv,SaveNumber,extension);
+		  else if  (SaveNumber>9999)			danu_build_fname(fnam, sizeof(fnam),"%s-river%i-%d%s",root,nriv,SaveNumber,extension);
+		  else 									danu_build_fname(fnam, sizeof(fnam),"%s-river%i-%s",root,nriv,extension);
 
 		  // open file
 		  fp=fopen(fnam,"wb");
@@ -378,8 +438,7 @@ vector<int> *RiversIndexVecPtr, int *RiversIndexPtr	- CCS River index vectors fo
 			// check if we need to zip the file up
 			if (Statesptr->call_gzip == ON)
 			{
-				sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", fnam);
-				system(tmp_sys_com);
+				danu_gzip_file(fnam);
 			}
 		}
 	}
@@ -524,9 +583,9 @@ Pars *Parptr - pointer to Parameters structure
   //char tmp_sys_com[255];
 
   // check if there is a savenumber to add and create filename
-  if(SaveNumber>=0 && SaveNumber<=9999)	sprintf(fnam,"%s-%.4d%s",root,SaveNumber,extension);
-  else if  (SaveNumber>9999)			sprintf(fnam,"%s-%d%s",root,SaveNumber,extension);
-  else 									sprintf(fnam,"%s%s",root,extension);
+  if(SaveNumber>=0 && SaveNumber<=9999)	danu_build_fname(fnam, sizeof(fnam),"%s-%.4d%s",root,SaveNumber,extension);
+  else if  (SaveNumber>9999)			danu_build_fname(fnam, sizeof(fnam),"%s-%d%s",root,SaveNumber,extension);
+  else 									danu_build_fname(fnam, sizeof(fnam),"%s%s",root,extension);
 
   // open file
   fp=fopen(fnam,"wb");
@@ -642,12 +701,11 @@ Pars *Parptr - pointer to Parameters structure
   NUMERIC_TYPE temp;
   FILE *fp;
   char fnam[800];
-  char tmp_sys_com[255];
 
   // check if there is a savenumber to add and create filename
-  if(SaveNumber>=0 && SaveNumber<=9999)	sprintf(fnam,"%s-%.4d%s",root,SaveNumber,extension);
-  else if (SaveNumber>9999)				sprintf(fnam,"%s-%d%s",root,SaveNumber,extension);
-  else 									sprintf(fnam,"%s%s",root,extension);
+  if(SaveNumber>=0 && SaveNumber<=9999)	danu_build_fname(fnam, sizeof(fnam),"%s-%.4d%s",root,SaveNumber,extension);
+  else if (SaveNumber>9999)				danu_build_fname(fnam, sizeof(fnam),"%s-%d%s",root,SaveNumber,extension);
+  else 									danu_build_fname(fnam, sizeof(fnam),"%s%s",root,extension);
 
   // open file
   fp=fopen(fnam,"wb");
@@ -693,8 +751,7 @@ Pars *Parptr - pointer to Parameters structure
   // check if we need to zip the file up
   if(Statesptr->call_gzip==ON) 
   {
-    sprintf(tmp_sys_com,"%s%s","gzip -9 -f ",fnam);
-    system(tmp_sys_com);
+    danu_gzip_file(fnam);
   }
   return;
 }
@@ -720,9 +777,9 @@ Pars *Parptr - pointer to Parameters structure
   //char tmp_sys_com[255];
 
   // check if there is a savenumber to add and create filename
-  if(SaveNumber>=0 && SaveNumber<=9999)	sprintf(fnam,"%s-%.4d%s",root,SaveNumber,extension);
-  else if (SaveNumber>9999)				sprintf(fnam,"%s-%d%s",root,SaveNumber,extension);
-  else 									sprintf(fnam,"%s%s",root,extension);
+  if(SaveNumber>=0 && SaveNumber<=9999)	danu_build_fname(fnam, sizeof(fnam),"%s-%.4d%s",root,SaveNumber,extension);
+  else if (SaveNumber>9999)				danu_build_fname(fnam, sizeof(fnam),"%s-%d%s",root,SaveNumber,extension);
+  else 									danu_build_fname(fnam, sizeof(fnam),"%s%s",root,extension);
   // open file
   fp=fopen(fnam,"wb");
   // check file opened ok, if not give warning and exit function

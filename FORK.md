@@ -44,7 +44,12 @@ ACC results on Linux, macOS and Windows. Danu's CPU and OpenCL builds use one
 glibc's, checked equal to glibc for every input ACC can give it). On Linux
 this is bit-identical to stock 8.3; on Windows the CPU build now gives the
 Linux answer, and an OpenCL GPU with doubles gives the CPU's answer bit for
-bit. The macOS build keeps Apple's `powf`, which the Metal GPU's `pow` does not match
+bit. `danu_powf` always uses `fma`, which matches glibc's FMA `powf` path
+(verified against glibc 2.39); a stock 8.3 built against a glibc whose `powf`
+takes the non-FMA path could differ from Danu in the last bit on a case that
+amplifies rounding (a hump dam break). This never affects Danu-vs-Danu
+reproducibility: `fma` is correctly rounded on any IEEE host, so the CPU and
+OpenCL builds agree whatever the platform. The macOS build keeps Apple's `powf`, which the Metal GPU's `pow` does not match
 bit for bit: on an M2 Pro (macOS 26) ACC on Metal writes the CPU's files for T01,
 T031 and the fv1 case, differs by under 1 mm on T02, and by 0.6 m on the hump dam
 break T03, which amplifies any rounding (the CPU in single precision differs from

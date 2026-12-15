@@ -151,12 +151,18 @@ the other solvers on the CPU.
 
 When a Danu GPU path cannot run, the executable **prints why** and continues on
 LISFLOOD-FP's CPU solver (it does not stop). Watch for lines starting with
-`Danu FV2:` / `Danu DG2:` / `Danu ACC:`. Typical reasons:
+`Danu FV1:` / `Danu FV2:` / `Danu DG2:` for the shallow-water solvers, and
+`Danu: ACC …` for the acceleration solver. Typical reasons:
 
 - rainfall or checkpointing on FV2/DG2 (not on the Danu devices yet)
-- no Metal/OpenCL device could start (`DANU_SWE_BACKEND` / `DANU_ACC_BACKEND`
-  may also force a device; see `FORK.md`)
+- no Metal/OpenCL device could start
 - OpenCL was not found at build time (`-DDANU_OPENCL=OFF` or missing SDK)
+
+To force a device without the `cuda` keyword: `DANU_SWE_BACKEND=cpu|opencl|metal`
+picks the FV1/FV2/DG2 device, and `DANU_ACC_BACKEND=opencl` runs ACC on OpenCL
+(`cpuloop` runs ACC's CPU reference kernels). ACC on Metal is selected with the
+`cuda` / `metal` keyword on Apple Silicon, not through `DANU_ACC_BACKEND`. See
+`FORK.md`.
 
 Treat a silent run that never prints `Danu … on …` as a CPU run.
 

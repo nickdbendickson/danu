@@ -164,7 +164,9 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 	const int pitch = lis::GhostRaster::pitch(geometry);
 	const int offset = lis::GhostRaster::offset(geometry);
 	const int xsz = geometry.xsz, ysz = geometry.ysz;
-	const int n = lis::GhostRaster::elements(geometry);
+	// 64-bit so DSW_X*n plane offsets and the 9*n / 8*n device-buffer sizes below
+	// do not overflow int at ~2.4e8 cells (Danu 2026-12-15).
+	const long long n = lis::GhostRaster::elements(geometry);
 	std::vector<R> DEM(n, C(0.0));
 	lis::AsciiRaster::read(dem_file, DEM.data(), geometry, pitch, offset);
 	lis::AsciiRaster::replace_no_data(DEM.data(), geometry, pitch, offset,
@@ -696,6 +698,13 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 		FILE *file = fopen_or_die(fn.c_str(), "wb");
 		lis::AsciiRaster::write(file, mx.data(), geometry, pitch, offset, NULLVAL, 0, pars.output_precision);
 		fclose(file);
+	}
+	if (sampling)
+	{
+		// release the sample points (Sample::initialise new[]) and the stage/gauge
+		// buffers (calloc above) (Danu 2026-12-15).
+		lis::Sample::free(sample_points);
+		free(sample_buf.time); free(sample_buf.H); free(sample_buf.speed);
 	}
 	delete dev;
 	return true;

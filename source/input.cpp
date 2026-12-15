@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-15: LoadBCVar name field read with a width limit (was unbounded
+// sscanf into name_buffer[255]).
 // Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-12: time-series units read with a width limit.
 /*
 *****************************************************************************
@@ -1995,7 +1997,7 @@ void LoadBCVar(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr
 			if (line_number == 1 || line_len == 0 || line_buffer[0] == '#')
 				continue;
 
-			sscanf(line_buffer, "%s", name_buffer);
+			sscanf(line_buffer, "%254s", name_buffer);
 
 			/* older code (incompatible with GPU solvers)
 			TimeSeries* timeSeries = new TimeSeries();
