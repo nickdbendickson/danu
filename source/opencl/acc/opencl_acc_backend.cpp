@@ -271,6 +271,13 @@ class OpenClAccBackend : public DanuAccBackend
 				if (!gpu && (t & CL_DEVICE_TYPE_GPU)) gpu = devs[d];
 			}
 		}
+		if (want)
+		{
+			bool numeric = *want != '\0';
+			for (const char *s = want; numeric && *s; s++) if (*s < '0' || *s > '9') numeric = false;
+			if (!numeric || !chosen)
+				printf("OpenCL ACC: DANU_OPENCL_DEVICE=\"%s\" is not a device index 0..%d; using the default device\n", want, idx - 1);
+		}
 		dev = chosen ? chosen : (gpu ? gpu : any);
 		return dev != NULL;
 	}
