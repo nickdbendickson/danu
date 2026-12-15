@@ -44,10 +44,11 @@ jobs:
           cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake
           cmake --build build -j4 --target lisflood generateDG2DEM generateDG2start
           ./build/lisflood -version
-          d=danu-$TAG-linux-x86_64
-          mkdir $d && cp build/lisflood build/generateDG2DEM build/generateDG2start LICENSE FORK.md README.md $d/
-          tar czf $d.tar.gz $d
-          gh release upload "$TAG" $d.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+          d="danu-$TAG-linux-x86_64"
+          mkdir "$d" && cp build/lisflood build/generateDG2DEM build/generateDG2start LICENSE FORK.md README.md "$d"/
+          tar czf "$d.tar.gz" "$d"
+          sha256sum "$d.tar.gz" > "$d.tar.gz.sha256"
+          gh release upload "$TAG" "$d.tar.gz" "$d.tar.gz.sha256" --clobber --repo "$GITHUB_REPOSITORY"
   macos:
     needs: release
     runs-on: macos-15
@@ -67,10 +68,11 @@ jobs:
             -DCMAKE_PREFIX_PATH=$(brew --prefix)
           cmake --build build -j4 --target lisflood generateDG2DEM generateDG2start
           ./build/lisflood -version
-          d=danu-$TAG-macos-arm64
-          mkdir $d && cp build/lisflood build/generateDG2DEM build/generateDG2start build/*.metallib LICENSE FORK.md README.md $d/
-          tar czf $d.tar.gz $d
-          gh release upload "$TAG" $d.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+          d="danu-$TAG-macos-arm64"
+          mkdir "$d" && cp build/lisflood build/generateDG2DEM build/generateDG2start build/*.metallib LICENSE FORK.md README.md "$d"/
+          tar czf "$d.tar.gz" "$d"
+          shasum -a 256 "$d.tar.gz" > "$d.tar.gz.sha256"
+          gh release upload "$TAG" "$d.tar.gz" "$d.tar.gz.sha256" --clobber --repo "$GITHUB_REPOSITORY"
   windows:
     needs: release
     runs-on: windows-latest
@@ -99,12 +101,13 @@ jobs:
           cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.win.cmake
           cmake --build build --target lisflood generateDG2DEM generateDG2start
           ./build/lisflood -version
-          d=danu-$TAG-windows-x86_64
-          mkdir $d && cp build/lisflood.exe build/generateDG2DEM.exe build/generateDG2start.exe LICENSE FORK.md README.md $d/
-          cp /mingw64/bin/libgomp-1.dll /mingw64/bin/libstdc++-6.dll /mingw64/bin/libgcc_s_seh-1.dll /mingw64/bin/libwinpthread-1.dll $d/
-          zip -r $d.zip $d
+          d="danu-$TAG-windows-x86_64"
+          mkdir "$d" && cp build/lisflood.exe build/generateDG2DEM.exe build/generateDG2start.exe LICENSE FORK.md README.md "$d"/
+          cp /mingw64/bin/libgomp-1.dll /mingw64/bin/libstdc++-6.dll /mingw64/bin/libgcc_s_seh-1.dll /mingw64/bin/libwinpthread-1.dll "$d"/
+          zip -r "$d.zip" "$d"
+          sha256sum "$d.zip" > "$d.zip.sha256"
       - name: Upload (the GitHub CLI is not on the MSYS2 path)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$env:TAG" "danu-$env:TAG-windows-x86_64.zip" --clobber --repo "$env:GITHUB_REPOSITORY"
+        run: gh release upload "$env:TAG" "danu-$env:TAG-windows-x86_64.zip" "danu-$env:TAG-windows-x86_64.zip.sha256" --clobber --repo "$env:GITHUB_REPOSITORY"

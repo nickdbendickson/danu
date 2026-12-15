@@ -5,6 +5,14 @@ name: danu-metal
 # passes without testing anything (see the step summary). Point
 # `runs-on: [self-hosted, macOS, ARM64]` at your own Mac (see
 # docs/hardware-testing.md) to run it for real.
+#
+# SECURITY: a pull_request runs the workflow FILE FROM THE PR HEAD, so a fork PR
+# could rewrite runs-on to target a self-hosted runner and execute its own code
+# on that host. The `if:` below stops this job running at all for a fork PR, but
+# that guard lives in the (rewritable) PR file, so it is only defence in depth.
+# If you register a self-hosted runner, you MUST also, in the repo settings,
+# require approval for workflows from all outside collaborators (Settings ->
+# Actions -> Fork pull request workflows), and use an ephemeral, hardened runner.
 on:
   pull_request:
     paths:
@@ -23,6 +31,10 @@ permissions:
   contents: read
 jobs:
   metal:
+    # Do not run for pull requests from forks (defence in depth; see header).
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ github.event.inputs.runner == 'self-hosted-mac' && fromJSON('["self-hosted","macOS","ARM64"]') || 'macos-15' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

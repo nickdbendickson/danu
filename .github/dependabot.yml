@@ -5,3 +5,9 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+  # CI-only Python scanners pinned in .github/ci/requirements.txt (Danu 2026-12-15).
+  - package-ecosystem: pip
+    directory: /.github/ci
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
