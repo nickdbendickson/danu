@@ -474,6 +474,19 @@ static void danu_input_abort_ft(const char *what)
 	exit(-1);
 }
 
+// A buffer handed in through *data is not sized by the reader: the caller states its
+// capacity in cells (-1 = unknown, which is refused), so a header larger than the
+// buffer can never be written into it.
+static void danu_check_data_capacity(const char *what, NUMERIC_TYPE **data, long long ncols, long long nrows, long long capacity)
+{
+	if (*data != NULL && (capacity < 0 || ncols * nrows > capacity))
+	{
+		fprintf(stderr, "ERROR: %s: grid of %lld x %lld cells does not fit the buffer supplied for it (%lld cells). Aborting.\n", what, ncols, nrows, capacity);
+		printf("ERROR: %s: grid of %lld x %lld cells does not fit the buffer supplied for it (%lld cells). Aborting.\n", what, ncols, nrows, capacity);
+		exit(-1);
+	}
+}
+
 static void danu_check_grid_dims(const char *what, long long ncols, long long nrows)
 {
 	if (ncols < 0 || nrows < 0 || ncols * nrows > (long long)INT_MAX)
@@ -487,7 +500,7 @@ static void danu_check_grid_dims(const char *what, long long ncols, long long nr
 ///
 /// if data is NULL, data is allocated within this function and must be freed by user with memory_free_legacy
 ///
-void read_file_asc(FILE *fp, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size)
+void read_file_asc(FILE *fp, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size, long long capacity)
 {
 	char dum[800];
 	NUMERIC_TYPE no_data_value = NULLVAL;
@@ -499,6 +512,7 @@ void read_file_asc(FILE *fp, const NUMERIC_TYPE nodata, int * num_cols, int * nu
 	danu_read_token(fp, dum, sizeof(dum), "ascii grid header key (nrows)");
 	if (fscanf(fp, "%i", &nrows) != 1) danu_input_abort_ft("ascii grid header nrows is missing or not a number");
 	danu_check_grid_dims("ascii grid header", ncols, nrows);
+	danu_check_data_capacity("ascii grid", data, ncols, nrows, capacity);
 	danu_read_token(fp, dum, sizeof(dum), "ascii grid header key (xllcorner)");
 	fscanf(fp, "%" NUM_FMT"", xllcorner);
 	danu_read_token(fp, dum, sizeof(dum), "ascii grid header key (yllcorner)");
@@ -532,7 +546,7 @@ void read_file_asc(FILE *fp, const NUMERIC_TYPE nodata, int * num_cols, int * nu
 	}
 }
 
-void read_file_asc(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size)
+void read_file_asc(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size, long long capacity)
 {
 	FILE *fp;
 	fp = fopen(filename, "rb");
@@ -541,10 +555,10 @@ void read_file_asc(const char * filename, const NUMERIC_TYPE nodata, int * num_c
 		printf("File not found %s\n", filename);
 		exit(0);
 	}
-	read_file_asc(fp, nodata, num_cols, num_rows, data, xllcorner, yllcorner, cell_size);
+	read_file_asc(fp, nodata, num_cols, num_rows, data, xllcorner, yllcorner, cell_size, capacity);
 }
 
-void read_file_bin(FILE *fp, const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size)
+void read_file_bin(FILE *fp, const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size, long long capacity)
 {
 	NUMERIC_TYPE no_data_value = NULLVAL;
 	int i, j;
@@ -570,6 +584,7 @@ void read_file_bin(FILE *fp, const char * filename, const NUMERIC_TYPE nodata, i
 	ncols = header_int[0];
 	nrows = header_int[1];
 	danu_check_grid_dims(filename, ncols, nrows);
+	danu_check_data_capacity(filename, data, ncols, nrows, capacity);
 
 	if (fseek(fp, 0, SEEK_END) != 0)
 	{
@@ -624,7 +639,7 @@ void read_file_bin(FILE *fp, const char * filename, const NUMERIC_TYPE nodata, i
 ///
 /// if data is NULL, data is allocated within this function and must be freed by user with memory_free_legacy
 ///
-void read_file_bin(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size)
+void read_file_bin(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size, long long capacity)
 {
 	FILE *fp;
 	fp = fopen(filename, "rb");
@@ -633,10 +648,10 @@ void read_file_bin(const char * filename, const NUMERIC_TYPE nodata, int * num_c
 		printf("File not found %s\n", filename);
 		exit(0);
 	}
-	read_file_bin(fp, filename, nodata, num_cols, num_rows, data, xllcorner, yllcorner, cell_size);
+	read_file_bin(fp, filename, nodata, num_cols, num_rows, data, xllcorner, yllcorner, cell_size, capacity);
 }
 
-void read_file(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size)
+void read_file(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size, long long capacity)
 {
 	FILE *fp;
 	int i;
@@ -670,11 +685,11 @@ void read_file(const char * filename, const NUMERIC_TYPE nodata, int * num_cols,
 	//detect asc or bin
 	if (STRCMPi("ncol", firstlower) == 0)
 	{
-		read_file_asc(fp, nodata, num_cols, num_rows, data, xllcorner, yllcorner, cell_size);
+		read_file_asc(fp, nodata, num_cols, num_rows, data, xllcorner, yllcorner, cell_size, capacity);
 	}
 	else
 	{
-		read_file_bin(fp, filename, nodata, num_cols, num_rows, data, xllcorner, yllcorner, cell_size);
+		read_file_bin(fp, filename, nodata, num_cols, num_rows, data, xllcorner, yllcorner, cell_size, capacity);
 	}
 	fclose(fp);
 }
@@ -999,10 +1014,21 @@ void compare_grids(char* dir1, char* dir2, char* prefix, char* ext)
 		if (!fexist(file1) || !fexist(file2))
 			break;
 
+		// each pair is read into freshly allocated buffers: reusing the previous pair's
+		// buffers would write a larger grid past them
 		read_file(file1, nodata, &num_cols1, &num_rows1, &data1, &xllcorner1, &yllcorner1, &cell_size1);
 		read_file(file2, nodata, &num_cols2, &num_rows2, &data2, &xllcorner2, &yllcorner2, &cell_size2);
 
+		if (num_cols1 != num_cols2 || num_rows1 != num_rows2)
+		{
+			fprintf(stderr, "ERROR: %s: the two grids differ in size (%d x %d against %d x %d). Aborting.\n", filename, num_cols1, num_rows1, num_cols2, num_rows2);
+			printf("ERROR: %s: the two grids differ in size (%d x %d against %d x %d). Aborting.\n", filename, num_cols1, num_rows1, num_cols2, num_rows2);
+			exit(-1);
+		}
+
 		compare_grids(filename, num_cols1, num_rows1, num_cols1, data1, data2);
+		memory_free_legacy(&data1);
+		memory_free_legacy(&data2);
 		count++;
 	} while (true);
 }

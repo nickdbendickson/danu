@@ -65,14 +65,16 @@ void write_sum_grid(const char *root, const int SaveNumber,
 
 void write_file_asc(const char *filename, const NUMERIC_TYPE *data, const int grid_cols, const int grid_rows, const int grid_cols_padded, const NUMERIC_TYPE xllcorner, const NUMERIC_TYPE yllcorner, const NUMERIC_TYPE cell_size);
 
-void read_file_asc(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size);
+void read_file_asc(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size, long long capacity = -1);
 
-void read_file_bin(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size);
+void read_file_bin(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size, long long capacity = -1);
 
 /// 
 /// file type is detected from contents (ascii or binary)
+/// *data == NULL: the grid is allocated here. Otherwise it is a caller buffer holding
+/// `capacity` cells and a larger grid is refused (the default -1 refuses any buffer).
 ///
-void read_file(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size);
+void read_file(const char * filename, const NUMERIC_TYPE nodata, int * num_cols, int * num_rows, NUMERIC_TYPE** data, NUMERIC_TYPE * xllcorner, NUMERIC_TYPE * yllcorner, NUMERIC_TYPE * cell_size, long long capacity = -1);
 
 void compare_grids(char* dir1, char* dir2, char* prefix, char* ext);
 

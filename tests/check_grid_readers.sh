@@ -60,7 +60,22 @@ with open('b/res-0000.wd', 'wb') as f:
 PY2
 "$exe" -compare_results a b .wd > out.txt 2>&1; expect_abort $? "wrapped binary grid size rejected" "invalid grid size"
 
-# 7. maximal -compare_results / -resroot names used to overflow filename[256] in compare_grids
+# 7. a later pair with a LARGER grid must not be written into the first pair's buffers
+cp a/res-0000.wd b/res-0000.wd
+big='ncols 6\nnrows 6\nxllcorner 0\nyllcorner 0\ncellsize 1\nNODATA_value -9999\n'
+cells=$(awk 'BEGIN{for(i=0;i<36;i++) printf "%d ", i%7; print ""}')
+printf "$big%s\n" "$cells" > a/res-0001.wd
+cp a/res-0001.wd b/res-0001.wd
+"$exe" -compare_results a b .wd > out.txt 2>&1
+rc=$?
+if [ $rc -eq 0 ] && grep -q 'res-0001.wd' out.txt; then ok "a larger later grid is compared without overflow"; else bad "a larger later grid is compared without overflow (rc=$rc)"; fi
+
+# 8. the two grids of a pair differ in size
+printf 'ncols 3\nnrows 3\nxllcorner 0\nyllcorner 0\ncellsize 1\nNODATA_value -9999\n1 2 3 4 5 6 7 8 9\n' > b/res-0001.wd
+"$exe" -compare_results a b .wd > out.txt 2>&1; expect_abort $? "grids of different size rejected" "differ in size"
+rm -f a/res-0001.wd b/res-0001.wd
+
+# 9. maximal -compare_results / -resroot names used to overflow filename[256] in compare_grids
 long=$(head -c 255 /dev/zero | tr '\0' 'p')
 ext=$(head -c 400 /dev/zero | tr '\0' 'e')
 "$exe" -compare_results a b ".$ext" -resroot "$long" > out.txt 2>&1
