@@ -1,4 +1,8 @@
+// Danu (GPL-3.0), 2026-12-16: the raster gzip call goes through danu_gzip_file() in
+// danu_shell.h instead of sprintf()+system() into tmp_sys_com[255], which both
+// overflowed (fullpath is 800 bytes) and let an output path inject a shell command.
 #include "write_raster_maps.cuh"
+#include "../../danu_shell.h"
 
 __host__ void lis::cuda::acc_nugrid::write_raster_maps
 (
@@ -11,7 +15,6 @@ __host__ void lis::cuda::acc_nugrid::write_raster_maps
 )
 {
 	char fullpath[800];
-	char tmp_sys_com[255];
 
 	int nrows = 0;
 	int ncols = 0;
@@ -190,8 +193,7 @@ __host__ void lis::cuda::acc_nugrid::write_raster_maps
 	// check if we need to zip the file up
 	if (call_gzip == ON)
 	{
-		sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", fullpath);
-		system(tmp_sys_com);
+		danu_gzip_file(fullpath);
 	}
 
 	delete[] h;

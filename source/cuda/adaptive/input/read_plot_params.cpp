@@ -1,4 +1,8 @@
+// Danu (GPL-3.0), 2026-12-16: the results-folder mkdir goes through danu_make_dir()
+// in danu_shell.h instead of sprintf()+system() on an unquoted dirroot, which let a
+// plot-params file inject shell commands.
 #include "read_plot_params.h"
+#include "../../../danu_shell.h"
 
 PlottingParams read_plot_params
 (
@@ -30,9 +34,7 @@ PlottingParams read_plot_params
 		sprintf(plot_params.dirroot, "%s", "res");
 	}
 
-	char sys_cmd_str_buf[255] = {'\0'};
-	sprintf(sys_cmd_str_buf, "%s%s", "mkdir ", plot_params.dirroot);
-	system(sys_cmd_str_buf);
+	danu_make_dir(plot_params.dirroot);
 
 	return plot_params;
 }
