@@ -77,6 +77,15 @@ inline void danu_token_abort(const char *what)
 	exit(-1);
 }
 
+// Report a fatal input-parse error for a field whose value is missing or invalid
+// (a non-numeric or negative count/dimension), in the same form as fopen_or_die.
+inline void danu_input_abort(const char *what)
+{
+	fprintf(stderr, "ERROR: %s. Aborting.\n", what);
+	printf("ERROR: %s. Aborting.\n", what);
+	exit(-1);
+}
+
 // Read one whitespace-delimited token into dst[cap], aborting (reject-and-report) if
 // the token would overflow the buffer. End of file leaves dst empty and is NOT fatal
 // here -- the callers' own counts and loops decide that -- so, relative to a bare
