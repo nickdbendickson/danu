@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-16: the boundary-type token is parsed with a %7s field width
+// matching bdytype_buf[8]; an unbounded sscanf "%s" previously overflowed it.
 #include "read_num_bdy_cells.h"
 
 int lis::cuda::acc_nugrid::read_num_bdy_cells
@@ -58,7 +60,7 @@ int lis::cuda::acc_nugrid::read_num_bdy_cells
 			return 0;
 		}
 
-		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s", &filedir, &lower, &upper, bdytype_buf);
+		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s", &filedir, &lower, &upper, bdytype_buf);
 	}
 
 	fclose(fp);

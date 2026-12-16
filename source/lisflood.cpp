@@ -1,3 +1,7 @@
+// Danu (GPL-3.0), 2026-12-16: the result-path builders (resrootname, log/checkpoint
+// filenames, the .mass/.stage/.dam/.velocity/.discharge temp names) use snprintf with the
+// destination size instead of sprintf, so they do not depend on the exact-fit arithmetic
+// between the .par field readers and the fixed buffers (defensive; inputs are already capped).
 // Danu (GPL-3.0), 2026-12-16: output-folder creation and the .stage/.mass gzip calls
 // go through danu_make_dir()/danu_gzip_file() in source/danu_shell.h instead of
 // sprintf()+system() on an unquoted results path, which let a .par file's dir/results
@@ -341,18 +345,18 @@ int main(int argc, char *argv[])
 			danu_make_dir(ParFp.res_dirname);
 		}
 		//set the resroot to include the folder information
-		sprintf(ParFp.resrootname, "%s" FILE_SEP"%s", ParFp.res_dirname, ParFp.res_prefix);
+		snprintf(ParFp.resrootname, sizeof(ParFp.resrootname), "%s" FILE_SEP"%s", ParFp.res_dirname, ParFp.res_prefix);
 	}
 	else
 	{
 		//set to res_prefix
-		sprintf(ParFp.resrootname, "%s", ParFp.res_prefix);
+		snprintf(ParFp.resrootname, sizeof(ParFp.resrootname), "%s", ParFp.res_prefix);
 	}
 
 	// (MT) redirect all console output to logfile if requested
 	if (Statesptr->logfile == ON)
 	{
-		sprintf(Fnameptr->logfilename, "%s%s", Fnameptr->resrootname, ".log");  //Default log filename
+		snprintf(Fnameptr->logfilename, sizeof(Fnameptr->logfilename), "%s%s", Fnameptr->resrootname, ".log");  //Default log filename
 		printf("Redirecting all console output to %s\n\n", Fnameptr->logfilename);
 		printf("Lisflood is running ......\n");
 		freopen(Fnameptr->logfilename, "w", stdout); // redirect stdout to log file
@@ -389,7 +393,7 @@ int main(int argc, char *argv[])
 	//for(i=1;i<argc;i++) if(!strcmp(argv[i],"-simtime")) sscanf(argv[i+1],"%" NUM_FMT"",&ParSolver.Sim_Time);
 
 	if (strlen(ParFp.checkpointfilename) == 0)
-		sprintf(ParFp.checkpointfilename, "%s%s", ParFp.resrootname, ".chkpnt");  //Default checkpoint filename
+		snprintf(ParFp.checkpointfilename, sizeof(ParFp.checkpointfilename), "%s%s", ParFp.resrootname, ".chkpnt");  //Default checkpoint filename
 
 	  //for(i=1;i<argc;i++)	if(!strcmp(argv[i],"-loadcheck"))
 	  //{
@@ -610,7 +614,7 @@ int main(int argc, char *argv[])
 	}
 
 	//mass balance
-	sprintf(t1, "%s%s", ParFp.resrootname, ".mass");
+	snprintf(t1, sizeof(t1), "%s%s", ParFp.resrootname, ".mass");
 	if (SimStates.checkpoint == ON && ParSolver.t > 0) { //if this is a checkpointed job, we only need to amend the .mass file
 		Fps.mass_fp = fopen(t1, "a");
 	}
@@ -640,7 +644,7 @@ int main(int argc, char *argv[])
 	//mass balance
 	if (SimStates.DamMode == ON)
 	{
-		sprintf(t1, "%s%s", ParFp.resrootname, ".dam");
+		snprintf(t1, sizeof(t1), "%s%s", ParFp.resrootname, ".dam");
 		Fps.dam_fp = fopen(t1, "w");
 
 		if (Fps.dam_fp != NULL)
@@ -664,7 +668,7 @@ int main(int argc, char *argv[])
 
 	//stage output file
 	if (SimStates.save_stages == ON) {
-		sprintf(t1, "%s%s", ParFp.resrootname, ".stage");
+		snprintf(t1, sizeof(t1), "%s%s", ParFp.resrootname, ".stage");
 		if (SimStates.checkpoint == ON && ParSolver.t > 0) { //if this is a checkpointed job, we only need to amend the .stage file
 			Fps.stage_fp = fopen(t1, "a");
 		}
@@ -709,7 +713,7 @@ int main(int argc, char *argv[])
 	//velocity output file
 	if (SimStates.save_stages == ON && Statesptr->voutput_stage == ON)
 	{
-		sprintf(t1, "%s%s", ParFp.resrootname, ".velocity");
+		snprintf(t1, sizeof(t1), "%s%s", ParFp.resrootname, ".velocity");
 		if (SimStates.checkpoint == ON && ParSolver.t > 0) { //if this is a checkpointed job, we only need to amend the .stage file
 			Fps.vel_fp = fopen(t1, "a");
 		}
@@ -741,7 +745,7 @@ int main(int argc, char *argv[])
 	//velocity output file
 	if (SimStates.gsection == ON)
 	{
-		sprintf(t1, "%s%s", ParFp.resrootname, ".discharge");
+		snprintf(t1, sizeof(t1), "%s%s", ParFp.resrootname, ".discharge");
 		if (SimStates.checkpoint == ON && ParSolver.t > 0) { //if this is a checkpointed job, we only need to amend the .stage file
 			Fps.gau_fp = fopen(t1, "a");
 		}
@@ -850,13 +854,13 @@ int main(int argc, char *argv[])
 	}
 
 	if (SimStates.save_stages == ON) fclose(Fps.stage_fp);
-	sprintf(t1, "%s%s", ParFp.resrootname, ".stage");
+	snprintf(t1, sizeof(t1), "%s%s", ParFp.resrootname, ".stage");
 	if (SimStates.call_gzip == ON) {
 		danu_gzip_file(t1);
 	}
 
 	if (Fps.mass_fp != NULL) fclose(Fps.mass_fp);
-	sprintf(t1, "%s%s", ParFp.resrootname, ".mass");
+	snprintf(t1, sizeof(t1), "%s%s", ParFp.resrootname, ".mass");
 	if (SimStates.call_gzip == ON) {
 		danu_gzip_file(t1);
 	}
@@ -865,7 +869,7 @@ int main(int argc, char *argv[])
 	{
 	
 	if (Fps.dam_fp != NULL) fclose(Fps.dam_fp);
-	sprintf(t1, "%s%s", ParFp.resrootname, ".dam");
+	snprintf(t1, sizeof(t1), "%s%s", ParFp.resrootname, ".dam");
 	}
   
   

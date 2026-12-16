@@ -1,8 +1,14 @@
+// Danu (GPL-3.0), 2026-12-16: extended the danu_read_token header-key reads to the
+// remaining ascii-raster loaders - LoadDistInfil, LoadManningsn, LoadSGCManningsn,
+// LoadSGCdirn, LoadStart and LoadStartQ2D (.Qx/.Qy) - which still used a %799s field
+// width that left an overlong key's tail in the stream and desynced the NODATA/grid reads.
 // Danu (GPL-3.0), 2026-12-16: grid dimensions and allocation counts read from untrusted
 // input (DEM/rain-mask ncols/nrows, porosity nlayers, channel point count, weir count,
-// stage-point count) are checked: the read must succeed and the value must be >= 0, else
-// danu_input_abort(). A failed read previously left an uninitialized local (npoints/nw/
-// Nstages) or a negative value feeding memory_allocate -> new[huge] / bad allocation.
+// stage-point count) are checked: the read must succeed and the value must be >= 0
+// (> 0 for a channel segment's point count, whose zero-length arrays are indexed
+// unconditionally), else danu_input_abort(). A failed read previously left an
+// uninitialized local (npoints/nw/Nstages) or a negative value feeding
+// memory_allocate -> new[huge] / bad allocation.
 // Danu (GPL-3.0), 2026-12-16: untrusted raster-header keys and boundary/time-series
 // names are now read with danu_read_token / danu_copy_name_or_die (source/danu_token.h),
 // which reject-and-report an overlong token (ERROR + exit) instead of truncating it.
@@ -915,8 +921,9 @@ void LoadDistInfil(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, const int ver
 
 	fp = fopen_or_die(Fnameptr->infilfilename, "r", "Loading distributed infiltration data", verbose);
 
-	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "distributed-infiltration raster header key"); danu_read_token(fp, dum, sizeof(dum), "distributed-infiltration raster header value"); }
+	danu_read_token(fp, dum, sizeof(dum), "distributed-infiltration raster header (NODATA_value)");
+	fscanf(fp, "%" NUM_FMT"", &no_data_value);
 
 	Arrptr->dist_infiltration = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 	for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
@@ -947,8 +954,9 @@ void LoadManningsn(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, const int ver
 
 	fp = fopen_or_die(Fnameptr->nfilename, "r", "Loading floodplain Manning's n data", verbose);
 
-	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "floodplain Manning's n raster header key"); danu_read_token(fp, dum, sizeof(dum), "floodplain Manning's n raster header value"); }
+	danu_read_token(fp, dum, sizeof(dum), "floodplain Manning's n raster header (NODATA_value)");
+	fscanf(fp, "%" NUM_FMT"", &no_data_value);
 
 	Arrptr->Manningsn = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 	for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
@@ -974,8 +982,9 @@ void LoadSGCManningsn(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, const int 
 
 	fp = fopen_or_die(Fnameptr->SGCnfilename, "r", "Loading SGC Manning's n data", verbose);
 
-	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "SGC Manning's n raster header key"); danu_read_token(fp, dum, sizeof(dum), "SGC Manning's n raster header value"); }
+	danu_read_token(fp, dum, sizeof(dum), "SGC Manning's n raster header (NODATA_value)");
+	fscanf(fp, "%" NUM_FMT"", &no_data_value);
 
 	Arrptr->SGCManningsn = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 	for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
@@ -1002,8 +1011,9 @@ void LoadSGCdirn(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, const int verbo
 
 	fp = fopen_or_die(Fnameptr->SGCdirnfilename, "r", "Loading SGC Direction data", verbose);
 
-	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
-	fscanf(fp, "%799s %i", dum, &no_data_value);
+	for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "SGC direction raster header key"); danu_read_token(fp, dum, sizeof(dum), "SGC direction raster header value"); }
+	danu_read_token(fp, dum, sizeof(dum), "SGC direction raster header (NODATA_value)");
+	fscanf(fp, "%i", &no_data_value);
 
 	//Arrptr->SGCdirn = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 	Arrptr->SGCdirn =  new int[Parptr->xsz*Parptr->ysz];
@@ -1236,8 +1246,9 @@ void LoadStart(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr
 
 	fp = fopen_or_die(Fnameptr->startfilename, "r", "Loading startfile ", verbose);
 
-	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "start-file raster header key"); danu_read_token(fp, dum, sizeof(dum), "start-file raster header value"); }
+	danu_read_token(fp, dum, sizeof(dum), "start-file raster header (NODATA_value)");
+	fscanf(fp, "%" NUM_FMT"", &no_data_value);
 
 	for (j = 0; j < Parptr->ysz; j++)
 		for (i = 0; i < Parptr->xsz; i++)
@@ -1320,8 +1331,9 @@ void LoadStartQ2D(Fnames* Fnameptr, Pars* Parptr, Arrays* Arrptr,
     strcat(hv_startfile, ".Qy");
 
 	fp = fopen_or_die(hu_startfile, "r", "Loading startfile.Qx ", verbose);
-	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "start-file .Qx raster header key"); danu_read_token(fp, dum, sizeof(dum), "start-file .Qx raster header value"); }
+	danu_read_token(fp, dum, sizeof(dum), "start-file .Qx raster header (NODATA_value)");
+	fscanf(fp, "%" NUM_FMT"", &no_data_value);
 	for (j = 0; j < Parptr->ysz; j++)
     {
 		for (i = 0; i < Parptr->xsz; i++)
@@ -1333,8 +1345,9 @@ void LoadStartQ2D(Fnames* Fnameptr, Pars* Parptr, Arrays* Arrptr,
 	if (verbose == ON) printf("Done.\n\n");
 
 	fp = fopen_or_die(hv_startfile, "r", "Loading startfile.Qy ", verbose);
-	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "start-file .Qy raster header key"); danu_read_token(fp, dum, sizeof(dum), "start-file .Qy raster header value"); }
+	danu_read_token(fp, dum, sizeof(dum), "start-file .Qy raster header (NODATA_value)");
+	fscanf(fp, "%" NUM_FMT"", &no_data_value);
 	for (j = 0; j < Parptr->ysz; j++)
     {
 		for (i = 0; i < Parptr->xsz; i++)

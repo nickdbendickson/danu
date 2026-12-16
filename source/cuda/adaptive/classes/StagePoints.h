@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-16: the "stagefile <name>" line is parsed with %63s field
+// widths matching buf[64]/stagefilename[64]; an unbounded sscanf "%s %s" previously
+// overflowed these stack buffers on a token longer than 63 chars in an untrusted file.
 #pragma once
 
 #include "../classes/SimulationParams.h"
@@ -58,7 +61,7 @@ typedef struct StagePoints
 				return 0;
 			}
 
-			sscanf(str, "%s %s", buf, stagefilename);
+			sscanf(str, "%63s %63s", buf, stagefilename);
 		}
 
 		fclose(fp);
@@ -108,7 +111,7 @@ typedef struct StagePoints
 				return;
 			}
 
-			sscanf(str, "%s %s", buf, stagefilename);
+			sscanf(str, "%63s %63s", buf, stagefilename);
 		}
 
 		fclose(fp);
