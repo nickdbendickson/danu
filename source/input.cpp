@@ -439,7 +439,7 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 		tmp_chan.N_Channel_Segments = tmp_int; // CCS
 		ChannelSegmentType *csp = &tmp_chan; // CCS
 
-		if (fscanf(fp, "%i", &npoints) != 1 || npoints < 0) danu_input_abort("point count for a channel segment (missing or negative)");
+		if (fscanf(fp, "%i", &npoints) != 1 || npoints <= 0) danu_input_abort("point count for a channel segment (missing or not positive; a segment with zero points leaves ap[0] out of bounds)");
 		if (verbose == ON) printf("%i points in channel segment %i\n", npoints, chseg);
 
 		//setup local temporary arrays, Note the () at the end ensures all elements are initialised to zero
