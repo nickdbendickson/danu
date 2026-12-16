@@ -1,3 +1,12 @@
+// Danu (GPL-3.0), 2026-12-16: every scanf %s that reads a token from an untrusted
+// input file (.par, .bci/.bdy, .river/.rivers, .weir, gauge, and SGC / porosity /
+// infiltration / Manning's n / DEM ascii-raster headers) now carries a field width
+// matching its destination buffer, and the river/boundary name copies use snprintf
+// with the 80-byte slot size, so a malformed input file can no longer overflow a
+// fixed stack or name buffer (were unbounded fscanf/sscanf %s and strcpy).
+// The two getc() line readers in LoadRiver and LoadBCs are now bounded to
+// sizeof(buffer)-1 and stop at EOF (were do/while loops that could run past
+// the 800-byte stack buffer on a line with no newline).
 // Danu (GPL-3.0), 2026-12-15: LoadBCVar name field read with a width limit (was unbounded
 // sscanf into name_buffer[255]).
 // Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-12: time-series units read with a width limit.
@@ -161,7 +170,7 @@ void LoadWeir(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr,
 			exit(0);
 		}
 
-		if (sscanf(buff, "%" NUM_FMT" %" NUM_FMT" %s %" NUM_FMT" %" NUM_FMT" %" NUM_FMT" %" NUM_FMT"",
+		if (sscanf(buff, "%" NUM_FMT" %" NUM_FMT" %9s %" NUM_FMT" %" NUM_FMT" %" NUM_FMT" %" NUM_FMT"",
 			&x, &y, char_tmp, Arrptr->Weir_Cd + i, Arrptr->Weir_hc + i, Arrptr->Weir_m + i, Arrptr->Weir_w + i) != 7)
 			Arrptr->Weir_w[i] = Parptr->dx;
 
@@ -357,7 +366,7 @@ void LoadRiverNetwork(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<
 
 		for (i = 0; i < n; i++)
 		{
-			fscanf(rfp, "%s", Fnameptr->rivername); //Scan the next .river filename from the .rivers file and asign it to Fnameptr->rivername.
+			fscanf(rfp, "%255s", Fnameptr->rivername); //Scan the next .river filename from the .rivers file and asign it to Fnameptr->rivername.
 			LoadRiver(Fnameptr, Statesptr, Parptr, ChannelSegmentsVecPtr, Arrptr, QID7_Vec_Ptr, RiversIndexVecPtr, verbose); // Call LoadRiver in loop.
 			tmp_size = ChannelSegmentsVecPtr->size();
 			RiversIndexVecPtr->push_back(tmp_size); /* Builds the RiversIndex vector so we know where one river stops and the next starts within
@@ -394,7 +403,7 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 
 	Statesptr->ChannelPresent = ON;
 
-	fscanf(fp, "%s", buffer);
+	fscanf(fp, "%79s", buffer);
 	if (!STRCMPi(buffer, "Tribs"))
 	{
 		Statesptr->TribsPresent = ON;
@@ -445,7 +454,7 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 
 			// load buffer until EOL
 			j = 0;
-			do{ buff[j] = fgetc(fp); } while (buff[j++] != '\n');
+			{ int ch; while (j < (int)sizeof(buff) - 1 && (ch = fgetc(fp)) != EOF && ch != '\n') buff[j++] = (char)ch; }
 			buff[j] = '\0';									// Finish off string
 			if (sscanf(buff, "%" NUM_FMT"%" NUM_FMT"%" NUM_FMT"", &tmp1, &tmp2, &tmp3) == 3)
 			{        										// Only store values if 3 reads successful
@@ -456,8 +465,8 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 					printf("Xsec %4i\tw=%8.3" NUM_FMT" n=%5.3" NUM_FMT" z=%6.3" NUM_FMT"\n", i, wp[i], np[i], hp[i]);
 			}
 
-			if (sscanf(buff, "%" NUM_FMT"%" NUM_FMT"%" NUM_FMT"%s%s", &tmp1, &tmp1, &tmp1, buff2, buff3) == 5  // 4+5th item found must be Q_Ident 
-				|| sscanf(buff, "%s%s", buff2, buff3) == 2) // OR No channel info - just Q in
+			if (sscanf(buff, "%" NUM_FMT"%" NUM_FMT"%" NUM_FMT"%799s%799s", &tmp1, &tmp1, &tmp1, buff2, buff3) == 5  // 4+5th item found must be Q_Ident 
+				|| sscanf(buff, "%799s%799s", buff2, buff3) == 2) // OR No channel info - just Q in
 			{
 				if (!STRCMPi(buff2, "QFIX"))
 				{
@@ -468,7 +477,7 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 				if (!STRCMPi(buff2, "QVAR"))
 				{
 					Q_Ident_tmp[i] = QVAR5;
-					strcpy(Q_Name_tmp + i * 80, buff3);
+					snprintf(Q_Name_tmp + i * 80, 80, "%s", buff3);
 					if (verbose == ON) printf("Xsec %4i\tQVAR from bdy file %s\n", i, Q_Name_tmp + i * 80);
 				}
 				if (!STRCMPi(buff2, "QOUT"))
@@ -508,14 +517,14 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 				if (!STRCMPi(buff2, "HVAR"))
 				{
 					Q_Ident_tmp[i] = HVAR3;
-					strcpy(Q_Name_tmp + i * 80, buff3);
+					snprintf(Q_Name_tmp + i * 80, 80, "%s", buff3);
 					if (verbose == ON) printf("Xsec %4i\tHVAR from bdy file %s\n", i, Q_Name_tmp + i * 80);
 				}
 				if (!STRCMPi(buff2, "RATE"))
 					// NOT fully working for Diffusive - stability issues
 				{
 					Q_Ident_tmp[i] = RATE8;
-					strcpy(Q_Name_tmp + i * 80, buff3);
+					snprintf(Q_Name_tmp + i * 80, 80, "%s", buff3);
 					if (verbose == ON) printf("Xsec %4i\tRATE from bdy file %s\n", i, Q_Name_tmp + i * 80);
 				}
 			}
@@ -782,7 +791,7 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 						csp->Q_Val[j] = qp[i];            // copy value across
 						if (Q_Ident_tmp[i] == HVAR3 || Q_Ident_tmp[i] == QVAR5 || Q_Ident_tmp[i] == RATE8)	// check if BC type has name
 						{
-							strcpy(csp->Q_Name + j * 80, Q_Name_tmp + i * 80); // copy name across
+							snprintf(csp->Q_Name + j * 80, 80, "%s", Q_Name_tmp + i * 80); // copy name across
 						}
 						if (Q_Ident_tmp[i] == TRIB7) // only for tribs
 						{
@@ -894,8 +903,8 @@ void LoadDistInfil(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, const int ver
 
 	fp = fopen_or_die(Fnameptr->infilfilename, "r", "Loading distributed infiltration data", verbose);
 
-	for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
 
 	Arrptr->dist_infiltration = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 	for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
@@ -926,8 +935,8 @@ void LoadManningsn(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, const int ver
 
 	fp = fopen_or_die(Fnameptr->nfilename, "r", "Loading floodplain Manning's n data", verbose);
 
-	for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
 
 	Arrptr->Manningsn = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 	for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
@@ -953,8 +962,8 @@ void LoadSGCManningsn(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, const int 
 
 	fp = fopen_or_die(Fnameptr->SGCnfilename, "r", "Loading SGC Manning's n data", verbose);
 
-	for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
 
 	Arrptr->SGCManningsn = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 	for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
@@ -981,8 +990,8 @@ void LoadSGCdirn(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, const int verbo
 
 	fp = fopen_or_die(Fnameptr->SGCdirnfilename, "r", "Loading SGC Direction data", verbose);
 
-	for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-	fscanf(fp, "%s %i", dum, &no_data_value);
+	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
+	fscanf(fp, "%799s %i", dum, &no_data_value);
 
 	//Arrptr->SGCdirn = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 	Arrptr->SGCdirn =  new int[Parptr->xsz*Parptr->ysz];
@@ -1021,7 +1030,7 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 
 	Statesptr->porosity = ON;
 
-	fscanf(fp, "%s", buff);
+	fscanf(fp, "%799s", buff);
 
 	// Determining the porosity method
 	if (!STRCMPi(buff, "PFIX"))
@@ -1065,9 +1074,9 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 	// Por_Ident=2
 	else if (Parptr->Por_Ident == 2)
 	{
-		fscanf(fp, "%s %i", dum, &Parptr->zsz);
-		fscanf(fp, "%s %" NUM_FMT"", dum, &Parptr->maxelev);
-		fscanf(fp, "%s %" NUM_FMT"", dum, &Parptr->zlev);
+		fscanf(fp, "%799s %i", dum, &Parptr->zsz);
+		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->maxelev);
+		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->zlev);
 
 		Arrptr->paerial = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz*Parptr->zsz);
 
@@ -1088,7 +1097,7 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 	// Por_Ident=3
 	else if (Parptr->Por_Ident == 3)
 	{
-		fscanf(fp, "%s", dum);
+		fscanf(fp, "%799s", dum);
 
 		Arrptr->paerial = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 		Arrptr->pbound = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz * 4);
@@ -1100,7 +1109,7 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 				Arrptr->paerial[i + j*Parptr->xsz] = 1;
 		}
 
-		fscanf(fp, "%s", dum);
+		fscanf(fp, "%799s", dum);
 
 		for (k = 0; k < 4; k++)
 		{
@@ -1117,10 +1126,10 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 	// Por_Ident=4
 	else if (Parptr->Por_Ident == 4)
 	{
-		fscanf(fp, "%s %i", dum, &Parptr->zsz);
-		fscanf(fp, "%s %" NUM_FMT"", dum, &Parptr->maxelev);
-		fscanf(fp, "%s %" NUM_FMT"", dum, &Parptr->zlev);
-		fscanf(fp, "%s", dum);
+		fscanf(fp, "%799s %i", dum, &Parptr->zsz);
+		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->maxelev);
+		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->zlev);
+		fscanf(fp, "%799s", dum);
 
 		Arrptr->paerial = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz*Parptr->zsz);
 		Arrptr->pbound = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz*Parptr->zsz * 4);
@@ -1136,7 +1145,7 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 			}
 		}
 
-		fscanf(fp, "%s", dum);
+		fscanf(fp, "%799s", dum);
 
 		for (m = 0; m < Parptr->zsz; m++)
 		{
@@ -1215,8 +1224,8 @@ void LoadStart(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr
 
 	fp = fopen_or_die(Fnameptr->startfilename, "r", "Loading startfile ", verbose);
 
-	for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
 
 	for (j = 0; j < Parptr->ysz; j++)
 		for (i = 0; i < Parptr->xsz; i++)
@@ -1299,8 +1308,8 @@ void LoadStartQ2D(Fnames* Fnameptr, Pars* Parptr, Arrays* Arrptr,
     strcat(hv_startfile, ".Qy");
 
 	fp = fopen_or_die(hu_startfile, "r", "Loading startfile.Qx ", verbose);
-	for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
 	for (j = 0; j < Parptr->ysz; j++)
     {
 		for (i = 0; i < Parptr->xsz; i++)
@@ -1312,8 +1321,8 @@ void LoadStartQ2D(Fnames* Fnameptr, Pars* Parptr, Arrays* Arrptr,
 	if (verbose == ON) printf("Done.\n\n");
 
 	fp = fopen_or_die(hv_startfile, "r", "Loading startfile.Qy ", verbose);
-	for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+	for (i = 0; i < 5; i++) fscanf(fp, "%799s %799s", dum, dum);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
 	for (j = 0; j < Parptr->ysz; j++)
     {
 		for (i = 0; i < Parptr->xsz; i++)
@@ -1482,16 +1491,16 @@ FILE* LoadDomainGeometry
 
 	FILE *fp = fopen_or_die(filename, "rb", "Loading DEM", verbose);
 
-	fscanf(fp, "%s %i", dum, &Parptr->xsz);
-	fscanf(fp, "%s %i", dum, &Parptr->ysz);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &Parptr->blx);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &Parptr->bly);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &Parptr->dx);
+	fscanf(fp, "%799s %i", dum, &Parptr->xsz);
+	fscanf(fp, "%799s %i", dum, &Parptr->ysz);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->blx);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->bly);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->dx);
 
 	Parptr->dx_sqrt = sqrt((NUMERIC_TYPE)Parptr->dx); // sqrt now for later use in flooplain calcs - small speed increase
 	Parptr->dy = Parptr->dx; Parptr->dA = Parptr->dx*Parptr->dy;
 	Parptr->tlx = Parptr->blx; Parptr->tly = Parptr->bly + Parptr->ysz*Parptr->dy;
-	fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
 
 	if (verbose == ON)
 	{
@@ -1582,7 +1591,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 	{
 		BCi1 = BCi2 = -1; side = '\0';
 		// Read NSEW and location, and determine start/finish of BC-->(BCi1,BCi2)
-		fscanf(fp, "%s", buff);
+		fscanf(fp, "%799s", buff);
 		if (feof(fp)) break;
 		if (buff[0] == 'N')
 		{
@@ -1657,12 +1666,11 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 		// Read free boundary condition locations
 		// load buffer until EOL
 		j = 0;
-		do{ buff2[j] = fgetc(fp); } while (buff2[j++] != '\n' && !feof(fp));
-		if (j > 0)
-			buff2[j - 1] = '\0';               // Finish off string
+		{ int ch; while (j < (int)sizeof(buff2) - 1 && (ch = fgetc(fp)) != EOF && ch != '\n') buff2[j++] = (char)ch; }
+		buff2[j] = '\0';               // Finish off string
 		// get buff so you know boundary type
 		BC_tmp = -1;
-		sscanf(buff2, "%s%" NUM_FMT"", buff, &BC_tmp);
+		sscanf(buff2, "%799s%" NUM_FMT"", buff, &BC_tmp);
 
 		// If a FREE surface boundary condition
 		if (!STRCMPi(buff, "FREE") && BCi1 > -1)
@@ -1694,7 +1702,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 		// Read in fixed values of H for boundary
 		else if (!STRCMPi(buff, "HFIX") && BCi1 > -1)
 		{
-			sscanf(buff2, "%s%" NUM_FMT"", buff, &BC_tmp);
+			sscanf(buff2, "%799s%" NUM_FMT"", buff, &BC_tmp);
 			if (verbose == ON) printf("HFIX at %" NUM_FMT" on %c side start %" NUM_FMT" end %" NUM_FMT"\n", BC_tmp, side, start, finish);
 
 			for (i = BCi1; i <= BCi2; i++)
@@ -1706,7 +1714,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 		// Read in fixed values if Q for boundary
 		else if (!STRCMPi(buff, "QFIX") && BCi1 > -1)
 		{
-			sscanf(buff2, "%s%" NUM_FMT"", buff, &BC_tmp);
+			sscanf(buff2, "%799s%" NUM_FMT"", buff, &BC_tmp);
 			if (verbose == ON) printf("QFIX at %" NUM_FMT" on %c side start %" NUM_FMT" end %" NUM_FMT"\n", BC_tmp, side, start, finish);
 
 			for (i = BCi1; i <= BCi2; i++)
@@ -1720,25 +1728,25 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 		else if (!STRCMPi(buff, "QVAR") && BCi1 > -1)
 		{
 			//fscanf(fp,"%s",buff);
-			sscanf(buff2, "%s%s", buff3, buff);
+			sscanf(buff2, "%799s%799s", buff3, buff);
 			if (verbose == ON)
 				printf("QVAR from bdy file %s on %c side start %" NUM_FMT" end %" NUM_FMT"\n",
 				buff, side, start, finish);
 			for (i = BCi1; i <= BCi2; i++)
 			{
-				strcpy(BCptr->BC_Name + i * 80, buff);
+				snprintf(BCptr->BC_Name + i * 80, 80, "%s", buff);
 				BCptr->BC_Ident[i] = QVAR5;
 			}
 		}
 		else if (!STRCMPi(buff, "HVAR") && BCi1 > -1)
 		{
 			//fscanf(fp,"%s",buff);
-			sscanf(buff2, "%s%s", buff3, buff);
+			sscanf(buff2, "%799s%799s", buff3, buff);
 			if (verbose == ON)
 				printf("HVAR from bdy file %s on %c side start %" NUM_FMT" end %" NUM_FMT"\n", buff, side, start, finish);
 			for (i = BCi1; i <= BCi2; i++)
 			{
-				strcpy(BCptr->BC_Name + i * 80, buff);
+				snprintf(BCptr->BC_Name + i * 80, 80, "%s", buff);
 				BCptr->BC_Ident[i] = HVAR3;
 			}
 		}
@@ -1748,7 +1756,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 		else if (!STRCMPi(buff, "HFIX") && BCptr->xpi[pi] > -1 && pi > -1)
 		{
 			//fscanf(fp,"%" NUM_FMT"",&BC_tmp);
-			sscanf(buff2, "%s%s", buff3, buff);
+			sscanf(buff2, "%799s%799s", buff3, buff);
 			if (verbose == ON) printf("HFIX at point [%" NUM_FMT",%" NUM_FMT"] (%d,%d) %" NUM_FMT"\n", px, py, BCptr->xpi[pi], BCptr->ypi[pi], BC_tmp);
 			BCptr->PS_Val[pi] = BC_tmp;
 			BCptr->PS_Ident[pi] = HFIX2;
@@ -1763,18 +1771,18 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 		else if (!STRCMPi(buff, "QVAR") && BCptr->xpi[pi] > -1 && pi > -1)
 		{
 			//fscanf(fp,"%s",buff);
-			sscanf(buff2, "%s%s", buff3, buff);
+			sscanf(buff2, "%799s%799s", buff3, buff);
 			if (verbose == ON)
 				printf("QVAR at point [%" NUM_FMT",%" NUM_FMT"] (%d,%d) %s\n", px, py, BCptr->xpi[pi], BCptr->ypi[pi], buff);
-			strcpy(BCptr->PS_Name + pi * 80, buff);
+			snprintf(BCptr->PS_Name + pi * 80, 80, "%s", buff);
 			BCptr->PS_Ident[pi] = QVAR5;
 		}
 		else if (!STRCMPi(buff, "HVAR") && BCptr->xpi[pi] > -1 && pi > -1)
 		{
 			//fscanf(fp,"%s",buff);
-			sscanf(buff2, "%s%s", buff3, buff);
+			sscanf(buff2, "%799s%799s", buff3, buff);
 			if (verbose == ON) printf("HVAR at point [%" NUM_FMT",%" NUM_FMT"] (%d,%d) %s\n", px, py, BCptr->xpi[pi], BCptr->ypi[pi], buff);
-			strcpy(BCptr->PS_Name + pi * 80, buff);
+			snprintf(BCptr->PS_Name + pi * 80, 80, "%s", buff);
 			BCptr->PS_Ident[pi] = HVAR3;
 		}
 		else if (!STRCMPi(buff, "FREE") && BCptr->xpi[pi] > -1 && pi > -1 && Statesptr->SGC == ON)
@@ -2175,16 +2183,16 @@ void LoadRainmask(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *States
 
 	fp = fopen_or_die(Fnameptr->rainmaskname, "rb", "Loading distributed rain mask", verbose);
 
-	fscanf(fp, "%s %i", dum, &Parptr->xsz);
-	fscanf(fp, "%s %i", dum, &Parptr->ysz);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &Parptr->blx);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &Parptr->bly);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &Parptr->dx);
+	fscanf(fp, "%799s %i", dum, &Parptr->xsz);
+	fscanf(fp, "%799s %i", dum, &Parptr->ysz);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->blx);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->bly);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->dx);
 
 	Parptr->dx_sqrt = sqrt((NUMERIC_TYPE)Parptr->dx); // sqrt now for later use in flooplain calcs - small speed increase
 	Parptr->dy = Parptr->dx; Parptr->dA = Parptr->dx*Parptr->dy;
 	Parptr->tlx = Parptr->blx; Parptr->tly = Parptr->bly + Parptr->ysz*Parptr->dy;
-	fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
 
 	Arrptr->Rainmask = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 
@@ -2219,8 +2227,8 @@ void LoadSGC(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *Statesptr, 
 	{
 		fp = fopen_or_die(Fnameptr->SGCbankfilename, "r", "Loading SGCbank ", verbose);
 
-		for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-		fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+		for (i = 0; i < 5; i++) fscanf(fp, "%79s %79s", dum, dum);
+		fscanf(fp, "%79s %" NUM_FMT"", dum, &no_data_value);
 		for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
 		{
 			fscanf(fp, "%" NUM_FMT"", Arrptr->SGCz + i + j*Parptr->xsz);
@@ -2232,8 +2240,8 @@ void LoadSGC(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *Statesptr, 
 
 		fp = fopen_or_die(Fnameptr->SGCwidthfilename, "r", "Loading SGCwidth ", verbose);
 
-		for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-		fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+		for (i = 0; i < 5; i++) fscanf(fp, "%79s %79s", dum, dum);
+		fscanf(fp, "%79s %" NUM_FMT"", dum, &no_data_value);
 		for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
 		{
 			fscanf(fp, "%" NUM_FMT"", Arrptr->SGCwidth + i + j*Parptr->xsz);
@@ -2250,8 +2258,8 @@ void LoadSGC(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *Statesptr, 
 	{
 		fp = fopen_or_die(Fnameptr->SGCchangroupfilename, "r", "Loading SGC channel group", verbose);
 
-		for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-		fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+		for (i = 0; i < 5; i++) fscanf(fp, "%79s %79s", dum, dum);
+		fscanf(fp, "%79s %" NUM_FMT"", dum, &no_data_value);
 		for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
 		{
 			fscanf(fp, "%" NUM_FMT"", &tmp); // read a NUMERIC_TYPE in case someone doesn't put intergers in the ascii file.
@@ -2269,8 +2277,8 @@ void LoadSGC(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *Statesptr, 
 		// open file
 		fp = fopen_or_die(Fnameptr->ChanMaskfilename, "r", "Creating and Loading SGC Channel Mask ", verbose);
 		// read header
-		for (i = 0; i < 5; i++) fscanf(fp, "%s %s", dum, dum);
-		fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+		for (i = 0; i < 5; i++) fscanf(fp, "%79s %79s", dum, dum);
+		fscanf(fp, "%79s %" NUM_FMT"", dum, &no_data_value);
 		// read data
 		for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
 		{
@@ -2316,7 +2324,7 @@ void LoadGauges(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Stage *Locptr
 	{
 		fscanf(fp, "%" NUM_FMT"", &Locptr->gauge_loc_x[i]);
 		fscanf(fp, "%" NUM_FMT"", &Locptr->gauge_loc_y[i]);
-		fscanf(fp, "%s", dum);
+		fscanf(fp, "%9s", dum);
 		if (!STRCMPi(dum, "N")) Locptr->gauge_dir[i] = North;
 		if (!STRCMPi(dum, "E")) Locptr->gauge_dir[i] = East;
 		if (!STRCMPi(dum, "S")) Locptr->gauge_dir[i] = South;
