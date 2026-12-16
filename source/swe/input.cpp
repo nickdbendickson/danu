@@ -1,7 +1,12 @@
+// Danu (GPL-3.0), 2026-12-16: the ascii-raster / DG2 slope-file header keys are read
+// with danu_read_token (source/danu_token.h), which aborts on an overlong token
+// instead of letting a field width truncate it and leave the tail in the stream,
+// desyncing the following NODATA and grid-data reads.
 // Danu (GPL-3.0), 2026-12-16: ascii-raster / DG2 slope-file headers are read with
 // %799s (destination is dummy[800]) so a long header token cannot overflow the stack
 // buffer (was unbounded fscanf %s).
 #include "input.h"
+#include "../danu_token.h"
 
 void read_ascfile
 (
@@ -19,9 +24,11 @@ void read_ascfile
 	fp = fopen_or_die(filename, "r", message, verbose);
 	for (int i=0; i<5; i++)
 	{
-		fscanf(fp, "%799s %799s", dummy, dummy);
+		danu_read_token(fp, dummy, sizeof(dummy), "ascii raster header key");
+		danu_read_token(fp, dummy, sizeof(dummy), "ascii raster header value");
 	}
-	fscanf(fp, "%799s %" NUM_FMT"", dummy, &no_data_value);
+	danu_read_token(fp, dummy, sizeof(dummy), "ascii raster header (NODATA_value)");
+	fscanf(fp, "%" NUM_FMT"", &no_data_value);
 	for (int j=0; j<Parptr->ysz; j++)
 	{
 		for (int i=0; i<Parptr->xsz; i++)

@@ -1,3 +1,9 @@
+// Danu (GPL-3.0), 2026-12-16: untrusted raster-header keys and boundary/time-series
+// names are now read with danu_read_token / danu_copy_name_or_die (source/danu_token.h),
+// which reject-and-report an overlong token (ERROR + exit) instead of truncating it.
+// A field width alone kept the read in bounds but left an overlong header key's tail
+// in the stream (desyncing the following numeric reads) or silently truncated a name
+// so it no longer matched the full .bdy name, leaving a null series for the solver.
 // Danu (GPL-3.0), 2026-12-16: every scanf %s that reads a token from an untrusted
 // input file (.par, .bci/.bdy, .river/.rivers, .weir, gauge, and SGC / porosity /
 // infiltration / Manning's n / DEM ascii-raster headers) now carries a field width
@@ -21,6 +27,7 @@ definition of each is outlined below.
 *****************************************************************************
 */
 #include "lisflood.h"
+#include "danu_token.h"
 #include "utility.h"
 #include "sgc.h"
 #include "lisflood2/file_tool.h"
@@ -366,7 +373,7 @@ void LoadRiverNetwork(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<
 
 		for (i = 0; i < n; i++)
 		{
-			fscanf(rfp, "%255s", Fnameptr->rivername); //Scan the next .river filename from the .rivers file and asign it to Fnameptr->rivername.
+			danu_read_token(rfp, Fnameptr->rivername, 256, "river filename in .rivers list"); //Scan the next .river filename from the .rivers file and asign it to Fnameptr->rivername.
 			LoadRiver(Fnameptr, Statesptr, Parptr, ChannelSegmentsVecPtr, Arrptr, QID7_Vec_Ptr, RiversIndexVecPtr, verbose); // Call LoadRiver in loop.
 			tmp_size = ChannelSegmentsVecPtr->size();
 			RiversIndexVecPtr->push_back(tmp_size); /* Builds the RiversIndex vector so we know where one river stops and the next starts within
@@ -477,7 +484,7 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 				if (!STRCMPi(buff2, "QVAR"))
 				{
 					Q_Ident_tmp[i] = QVAR5;
-					snprintf(Q_Name_tmp + i * 80, 80, "%s", buff3);
+					danu_copy_name_or_die(Q_Name_tmp + i * 80, 80, buff3, "river QVAR series name");
 					if (verbose == ON) printf("Xsec %4i\tQVAR from bdy file %s\n", i, Q_Name_tmp + i * 80);
 				}
 				if (!STRCMPi(buff2, "QOUT"))
@@ -517,14 +524,14 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 				if (!STRCMPi(buff2, "HVAR"))
 				{
 					Q_Ident_tmp[i] = HVAR3;
-					snprintf(Q_Name_tmp + i * 80, 80, "%s", buff3);
+					danu_copy_name_or_die(Q_Name_tmp + i * 80, 80, buff3, "river HVAR series name");
 					if (verbose == ON) printf("Xsec %4i\tHVAR from bdy file %s\n", i, Q_Name_tmp + i * 80);
 				}
 				if (!STRCMPi(buff2, "RATE"))
 					// NOT fully working for Diffusive - stability issues
 				{
 					Q_Ident_tmp[i] = RATE8;
-					snprintf(Q_Name_tmp + i * 80, 80, "%s", buff3);
+					danu_copy_name_or_die(Q_Name_tmp + i * 80, 80, buff3, "river RATE series name");
 					if (verbose == ON) printf("Xsec %4i\tRATE from bdy file %s\n", i, Q_Name_tmp + i * 80);
 				}
 			}
@@ -1491,16 +1498,22 @@ FILE* LoadDomainGeometry
 
 	FILE *fp = fopen_or_die(filename, "rb", "Loading DEM", verbose);
 
-	fscanf(fp, "%799s %i", dum, &Parptr->xsz);
-	fscanf(fp, "%799s %i", dum, &Parptr->ysz);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->blx);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->bly);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->dx);
+	danu_read_token(fp, dum, sizeof(dum), "DEM header key (ncols)");
+	fscanf(fp, "%i", &Parptr->xsz);
+	danu_read_token(fp, dum, sizeof(dum), "DEM header key (nrows)");
+	fscanf(fp, "%i", &Parptr->ysz);
+	danu_read_token(fp, dum, sizeof(dum), "DEM header key (xllcorner)");
+	fscanf(fp, "%" NUM_FMT"", &Parptr->blx);
+	danu_read_token(fp, dum, sizeof(dum), "DEM header key (yllcorner)");
+	fscanf(fp, "%" NUM_FMT"", &Parptr->bly);
+	danu_read_token(fp, dum, sizeof(dum), "DEM header key (cellsize)");
+	fscanf(fp, "%" NUM_FMT"", &Parptr->dx);
 
 	Parptr->dx_sqrt = sqrt((NUMERIC_TYPE)Parptr->dx); // sqrt now for later use in flooplain calcs - small speed increase
 	Parptr->dy = Parptr->dx; Parptr->dA = Parptr->dx*Parptr->dy;
 	Parptr->tlx = Parptr->blx; Parptr->tly = Parptr->bly + Parptr->ysz*Parptr->dy;
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
+	danu_read_token(fp, dum, sizeof(dum), "DEM header key (NODATA_value)");
+	fscanf(fp, "%" NUM_FMT"", &no_data_value);
 
 	if (verbose == ON)
 	{
@@ -1734,7 +1747,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 				buff, side, start, finish);
 			for (i = BCi1; i <= BCi2; i++)
 			{
-				snprintf(BCptr->BC_Name + i * 80, 80, "%s", buff);
+				danu_copy_name_or_die(BCptr->BC_Name + i * 80, 80, buff, "boundary QVAR series name");
 				BCptr->BC_Ident[i] = QVAR5;
 			}
 		}
@@ -1746,7 +1759,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 				printf("HVAR from bdy file %s on %c side start %" NUM_FMT" end %" NUM_FMT"\n", buff, side, start, finish);
 			for (i = BCi1; i <= BCi2; i++)
 			{
-				snprintf(BCptr->BC_Name + i * 80, 80, "%s", buff);
+				danu_copy_name_or_die(BCptr->BC_Name + i * 80, 80, buff, "boundary HVAR series name");
 				BCptr->BC_Ident[i] = HVAR3;
 			}
 		}
@@ -1774,7 +1787,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 			sscanf(buff2, "%799s%799s", buff3, buff);
 			if (verbose == ON)
 				printf("QVAR at point [%" NUM_FMT",%" NUM_FMT"] (%d,%d) %s\n", px, py, BCptr->xpi[pi], BCptr->ypi[pi], buff);
-			snprintf(BCptr->PS_Name + pi * 80, 80, "%s", buff);
+			danu_copy_name_or_die(BCptr->PS_Name + pi * 80, 80, buff, "point-source QVAR series name");
 			BCptr->PS_Ident[pi] = QVAR5;
 		}
 		else if (!STRCMPi(buff, "HVAR") && BCptr->xpi[pi] > -1 && pi > -1)
@@ -1782,7 +1795,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 			//fscanf(fp,"%s",buff);
 			sscanf(buff2, "%799s%799s", buff3, buff);
 			if (verbose == ON) printf("HVAR at point [%" NUM_FMT",%" NUM_FMT"] (%d,%d) %s\n", px, py, BCptr->xpi[pi], BCptr->ypi[pi], buff);
-			snprintf(BCptr->PS_Name + pi * 80, 80, "%s", buff);
+			danu_copy_name_or_die(BCptr->PS_Name + pi * 80, 80, buff, "point-source HVAR series name");
 			BCptr->PS_Ident[pi] = HVAR3;
 		}
 		else if (!STRCMPi(buff, "FREE") && BCptr->xpi[pi] > -1 && pi > -1 && Statesptr->SGC == ON)
@@ -2183,16 +2196,22 @@ void LoadRainmask(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *States
 
 	fp = fopen_or_die(Fnameptr->rainmaskname, "rb", "Loading distributed rain mask", verbose);
 
-	fscanf(fp, "%799s %i", dum, &Parptr->xsz);
-	fscanf(fp, "%799s %i", dum, &Parptr->ysz);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->blx);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->bly);
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->dx);
+	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (ncols)");
+	fscanf(fp, "%i", &Parptr->xsz);
+	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (nrows)");
+	fscanf(fp, "%i", &Parptr->ysz);
+	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (xllcorner)");
+	fscanf(fp, "%" NUM_FMT"", &Parptr->blx);
+	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (yllcorner)");
+	fscanf(fp, "%" NUM_FMT"", &Parptr->bly);
+	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (cellsize)");
+	fscanf(fp, "%" NUM_FMT"", &Parptr->dx);
 
 	Parptr->dx_sqrt = sqrt((NUMERIC_TYPE)Parptr->dx); // sqrt now for later use in flooplain calcs - small speed increase
 	Parptr->dy = Parptr->dx; Parptr->dA = Parptr->dx*Parptr->dy;
 	Parptr->tlx = Parptr->blx; Parptr->tly = Parptr->bly + Parptr->ysz*Parptr->dy;
-	fscanf(fp, "%799s %" NUM_FMT"", dum, &no_data_value);
+	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (NODATA_value)");
+	fscanf(fp, "%" NUM_FMT"", &no_data_value);
 
 	Arrptr->Rainmask = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
 
@@ -2227,8 +2246,9 @@ void LoadSGC(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *Statesptr, 
 	{
 		fp = fopen_or_die(Fnameptr->SGCbankfilename, "r", "Loading SGCbank ", verbose);
 
-		for (i = 0; i < 5; i++) fscanf(fp, "%79s %79s", dum, dum);
-		fscanf(fp, "%79s %" NUM_FMT"", dum, &no_data_value);
+		for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "SGC bank raster header key"); danu_read_token(fp, dum, sizeof(dum), "SGC bank raster header value"); }
+		danu_read_token(fp, dum, sizeof(dum), "SGC bank raster header (NODATA_value)");
+		fscanf(fp, "%" NUM_FMT"", &no_data_value);
 		for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
 		{
 			fscanf(fp, "%" NUM_FMT"", Arrptr->SGCz + i + j*Parptr->xsz);
@@ -2240,8 +2260,9 @@ void LoadSGC(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *Statesptr, 
 
 		fp = fopen_or_die(Fnameptr->SGCwidthfilename, "r", "Loading SGCwidth ", verbose);
 
-		for (i = 0; i < 5; i++) fscanf(fp, "%79s %79s", dum, dum);
-		fscanf(fp, "%79s %" NUM_FMT"", dum, &no_data_value);
+		for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "SGC width raster header key"); danu_read_token(fp, dum, sizeof(dum), "SGC width raster header value"); }
+		danu_read_token(fp, dum, sizeof(dum), "SGC width raster header (NODATA_value)");
+		fscanf(fp, "%" NUM_FMT"", &no_data_value);
 		for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
 		{
 			fscanf(fp, "%" NUM_FMT"", Arrptr->SGCwidth + i + j*Parptr->xsz);
@@ -2258,8 +2279,9 @@ void LoadSGC(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *Statesptr, 
 	{
 		fp = fopen_or_die(Fnameptr->SGCchangroupfilename, "r", "Loading SGC channel group", verbose);
 
-		for (i = 0; i < 5; i++) fscanf(fp, "%79s %79s", dum, dum);
-		fscanf(fp, "%79s %" NUM_FMT"", dum, &no_data_value);
+		for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "SGC channel-group raster header key"); danu_read_token(fp, dum, sizeof(dum), "SGC channel-group raster header value"); }
+		danu_read_token(fp, dum, sizeof(dum), "SGC channel-group raster header (NODATA_value)");
+		fscanf(fp, "%" NUM_FMT"", &no_data_value);
 		for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
 		{
 			fscanf(fp, "%" NUM_FMT"", &tmp); // read a NUMERIC_TYPE in case someone doesn't put intergers in the ascii file.
@@ -2277,8 +2299,9 @@ void LoadSGC(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *Statesptr, 
 		// open file
 		fp = fopen_or_die(Fnameptr->ChanMaskfilename, "r", "Creating and Loading SGC Channel Mask ", verbose);
 		// read header
-		for (i = 0; i < 5; i++) fscanf(fp, "%79s %79s", dum, dum);
-		fscanf(fp, "%79s %" NUM_FMT"", dum, &no_data_value);
+		for (i = 0; i < 5; i++) { danu_read_token(fp, dum, sizeof(dum), "SGC channel-mask raster header key"); danu_read_token(fp, dum, sizeof(dum), "SGC channel-mask raster header value"); }
+		danu_read_token(fp, dum, sizeof(dum), "SGC channel-mask raster header (NODATA_value)");
+		fscanf(fp, "%" NUM_FMT"", &no_data_value);
 		// read data
 		for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
 		{

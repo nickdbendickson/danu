@@ -1,3 +1,9 @@
+// Danu (GPL-3.0), 2026-12-16: the SGC catchment-area / bed / levee ascii-raster header
+// keys are now read with danu_read_token (source/danu_token.h), which aborts on an
+// overlong token instead of letting a field width truncate it and leave the tail in
+// the stream, which would desync the following NODATA and per-cell reads. Including
+// <cstdio> surfaced a pre-existing fclose(NULL) on each file-open-failure path
+// (crash on a missing catchment/bed/levee file); that stray fclose is removed.
 // Danu (GPL-3.0), 2026-12-16: SGC catchment-area / bed / levee ascii-raster headers
 // are read with %79s (destination is dum[80]) so a long whitespace-free header token
 // from one of those files cannot overflow the stack buffer (was unbounded fscanf %s).
@@ -15,6 +21,7 @@ Keyword in parameter file is "SGC" and filename "SGCwidth" "SGCbank".
 */
 
 #include "lisflood.h"
+#include "danu_token.h"
 #include "VersionHistory.h"
 #include "sgc.h"
 
@@ -344,13 +351,14 @@ void CalcSGCz(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr,
 		if (fpa == NULL)
 		{
 			if (verbose == ON) printf("Failed to Load SGCcat_area:\t%s\t using channel width\n", Fnameptr->SGCbedfilename);
-			fclose(fpa); Statesptr->SGCcat_area = OFF;
+			Statesptr->SGCcat_area = OFF; // fpa is NULL here; nothing to close
 		}
 		else
 		{
 			if (verbose == ON) printf("Loading SGCcat_area:\t%s\t", Fnameptr->SGCbedfilename);
-			for (i = 0; i<5; i++) fscanf(fpa, "%79s %79s", dum, dum);
-			fscanf(fpa, "%79s %" NUM_FMT"", dum, &no_data);
+			for (i = 0; i<5; i++) { danu_read_token(fpa, dum, sizeof(dum), "SGC catchment-area raster header key"); danu_read_token(fpa, dum, sizeof(dum), "SGC catchment-area raster header value"); }
+			danu_read_token(fpa, dum, sizeof(dum), "SGC catchment-area raster header (NODATA_value)");
+			fscanf(fpa, "%" NUM_FMT"", &no_data);
 		}
 	}
 	// Open bed and channel area files if they exsist
@@ -360,13 +368,14 @@ void CalcSGCz(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr,
 		if (fpb == NULL)
 		{
 			if (verbose == ON) printf("Failed to Load SGCbed:\t%s\t using hydraulic geometry\n", Fnameptr->SGCbedfilename);
-			fclose(fpb); Statesptr->SGCbed = OFF;
+			Statesptr->SGCbed = OFF; // fpb is NULL here; nothing to close
 		}
 		else
 		{
 			if (verbose == ON) printf("Loading SGCbed:\t%s\t", Fnameptr->SGCbedfilename);
-			for (i = 0; i<5; i++) fscanf(fpb, "%79s %79s", dum, dum);
-			fscanf(fpb, "%79s %" NUM_FMT"", dum, &no_data);
+			for (i = 0; i<5; i++) { danu_read_token(fpb, dum, sizeof(dum), "SGC bed raster header key"); danu_read_token(fpb, dum, sizeof(dum), "SGC bed raster header value"); }
+			danu_read_token(fpb, dum, sizeof(dum), "SGC bed raster header (NODATA_value)");
+			fscanf(fpb, "%" NUM_FMT"", &no_data);
 		}
 	}
 	//// Open levee files if they exsist
@@ -376,13 +385,14 @@ void CalcSGCz(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr,
 		if (fp_levee == NULL)
 		{
 			if (verbose == ON) printf("Failed to Load SGClevee:\t%s\t using hydraulic geometry\n", Fnameptr->SGCleveefilename);
-			fclose(fp_levee); Statesptr->SGClevee = OFF;
+			Statesptr->SGClevee = OFF; // fp_levee is NULL here; nothing to close
 		}
 		else
 		{
 			if (verbose == ON) printf("Loading SGClevee:\t%s\t", Fnameptr->SGCleveefilename);
-			for (i = 0; i<5; i++) fscanf(fp_levee, "%79s %79s", dum, dum);
-			fscanf(fp_levee, "%79s %" NUM_FMT"", dum, &no_data);
+			for (i = 0; i<5; i++) { danu_read_token(fp_levee, dum, sizeof(dum), "SGC levee raster header key"); danu_read_token(fp_levee, dum, sizeof(dum), "SGC levee raster header value"); }
+			danu_read_token(fp_levee, dum, sizeof(dum), "SGC levee raster header (NODATA_value)");
+			fscanf(fp_levee, "%" NUM_FMT"", &no_data);
 		}
 	}
 	// Populate SGCptr with further parameters needed by certain channel models (such as the power shaped channel)

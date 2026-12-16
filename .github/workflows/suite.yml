@@ -13,6 +13,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libnuma-dev libnetcdf-dev
       - name: Unit tests (danu_shell shell-quoting)
         run: sh tests/unit/run.sh
+      - name: Unit tests (danu_token parser helper)
+        run: sh tests/unit/run_token.sh
       - name: Build double and single precision
         run: |
           cmake -S source -B build -DCMAKE_BUILD_TYPE=Release
