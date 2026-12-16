@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-16: start-file name built with snprintf into a 288-byte
+// buffer (was strcpy+strcat into char[256]) so a long startfile name from the .par
+// file cannot overflow the buffer; mirrors the existing generateDG2DEM.cpp fix.
 #include <cstdlib>
 #include "../swe/dg2/fields.h"
 #include "../lisflood.h"
@@ -51,9 +54,8 @@ int main(int argc, char *argv[])
 	ReadConfiguration(argc, argv, Fnameptr, Statesptr, Parptr, Solverptr,
 			verbose);
 
-	char startfilename[256];
-	strcpy(startfilename, Fnameptr->startfilename);
-	strcat(startfilename, ".raw");
+	char startfilename[288];
+	snprintf(startfilename, sizeof(startfilename), "%s%s", Fnameptr->startfilename, ".raw");
 
 	NUMERIC_TYPE no_data_value = NULLVAL;
 	FILE *fp = LoadDomainGeometry(startfilename, Parptr, verbose, no_data_value);

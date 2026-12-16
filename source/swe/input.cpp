@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-16: ascii-raster / DG2 slope-file headers are read with
+// %799s (destination is dummy[800]) so a long header token cannot overflow the stack
+// buffer (was unbounded fscanf %s).
 #include "input.h"
 
 void read_ascfile
@@ -16,9 +19,9 @@ void read_ascfile
 	fp = fopen_or_die(filename, "r", message, verbose);
 	for (int i=0; i<5; i++)
 	{
-		fscanf(fp, "%s %s", dummy, dummy);
+		fscanf(fp, "%799s %799s", dummy, dummy);
 	}
-	fscanf(fp, "%s %" NUM_FMT"", dummy, &no_data_value);
+	fscanf(fp, "%799s %" NUM_FMT"", dummy, &no_data_value);
 	for (int j=0; j<Parptr->ysz; j++)
 	{
 		for (int i=0; i<Parptr->xsz; i++)
