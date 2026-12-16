@@ -48,8 +48,7 @@ static inline void danu_gzip_file(const char *filename)
 	for (const char *c = filename; *c; c++)
 		if (*c == '%' || *c == '"')
 		{
-			fprintf(stderr, "Warning: not gzipping %s (name contains '%%' or a double quote)
-", filename);
+			fprintf(stderr, "Warning: not gzipping %s (name contains '%%' or a double quote)\n", filename);
 			return;
 		}
 	cmd += '"'; cmd += filename; cmd += '"';
