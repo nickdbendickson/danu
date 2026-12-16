@@ -378,18 +378,18 @@ NUMERIC_TYPE dg2::stencil_minH_y
 )
 {
 	NUMERIC_TYPE backward_H = U.H[(j + 1) * Parptr->xsz + i];
-	NUMERIC_TYPE backward_H1x = U.H1x[(j + 1) * Parptr->xsz + i];
+	NUMERIC_TYPE backward_H1y = U.H1y[(j + 1) * Parptr->xsz + i];
 	NUMERIC_TYPE local_H = U.H[j * Parptr->xsz + i];
-	NUMERIC_TYPE local_H1x = U.H1x[j * Parptr->xsz + i];
+	NUMERIC_TYPE local_H1y = U.H1y[j * Parptr->xsz + i];
 	NUMERIC_TYPE forward_H = U.H[(j - 1) * Parptr->xsz + i];
-	NUMERIC_TYPE forward_H1x = U.H1x[(j - 1) * Parptr->xsz + i];
+	NUMERIC_TYPE forward_H1y = U.H1y[(j - 1) * Parptr->xsz + i];
 
 	return (std::min)({
-			gauss_lower(backward_H, backward_H1x),
-			gauss_upper(backward_H, backward_H1x),
-			gauss_lower(local_H, local_H1x),
-			gauss_upper(local_H, local_H1x),
-			gauss_lower(forward_H, forward_H1x),
-			gauss_upper(forward_H, forward_H1x)
+			gauss_lower(backward_H, backward_H1y),
+			gauss_upper(backward_H, backward_H1y),
+			gauss_lower(local_H, local_H1y),
+			gauss_upper(local_H, local_H1y),
+			gauss_lower(forward_H, forward_H1y),
+			gauss_upper(forward_H, forward_H1y)
 		});
 }
