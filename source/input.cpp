@@ -4,6 +4,9 @@
 // matching its destination buffer, and the river/boundary name copies use snprintf
 // with the 80-byte slot size, so a malformed input file can no longer overflow a
 // fixed stack or name buffer (were unbounded fscanf/sscanf %s and strcpy).
+// The two getc() line readers in LoadRiver and LoadBCs are now bounded to
+// sizeof(buffer)-1 and stop at EOF (were do/while loops that could run past
+// the 800-byte stack buffer on a line with no newline).
 // Danu (GPL-3.0), 2026-12-15: LoadBCVar name field read with a width limit (was unbounded
 // sscanf into name_buffer[255]).
 // Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-12: time-series units read with a width limit.
@@ -451,7 +454,7 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 
 			// load buffer until EOL
 			j = 0;
-			do{ buff[j] = fgetc(fp); } while (buff[j++] != '\n');
+			{ int ch; while (j < (int)sizeof(buff) - 1 && (ch = fgetc(fp)) != EOF && ch != '\n') buff[j++] = (char)ch; }
 			buff[j] = '\0';									// Finish off string
 			if (sscanf(buff, "%" NUM_FMT"%" NUM_FMT"%" NUM_FMT"", &tmp1, &tmp2, &tmp3) == 3)
 			{        										// Only store values if 3 reads successful
@@ -1663,9 +1666,8 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 		// Read free boundary condition locations
 		// load buffer until EOL
 		j = 0;
-		do{ buff2[j] = fgetc(fp); } while (buff2[j++] != '\n' && !feof(fp));
-		if (j > 0)
-			buff2[j - 1] = '\0';               // Finish off string
+		{ int ch; while (j < (int)sizeof(buff2) - 1 && (ch = fgetc(fp)) != EOF && ch != '\n') buff2[j++] = (char)ch; }
+		buff2[j] = '\0';               // Finish off string
 		// get buff so you know boundary type
 		BC_tmp = -1;
 		sscanf(buff2, "%799s%" NUM_FMT"", buff, &BC_tmp);
