@@ -1,3 +1,8 @@
+// Danu (GPL-3.0), 2026-12-16: grid dimensions and allocation counts read from untrusted
+// input (DEM/rain-mask ncols/nrows, porosity nlayers, channel point count, weir count,
+// stage-point count) are checked: the read must succeed and the value must be >= 0, else
+// danu_input_abort(). A failed read previously left an uninitialized local (npoints/nw/
+// Nstages) or a negative value feeding memory_allocate -> new[huge] / bad allocation.
 // Danu (GPL-3.0), 2026-12-16: untrusted raster-header keys and boundary/time-series
 // names are now read with danu_read_token / danu_copy_name_or_die (source/danu_token.h),
 // which reject-and-report an overlong token (ERROR + exit) instead of truncating it.
@@ -70,7 +75,7 @@ void LoadStages(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Stage *Locptr
 
 	fp = fopen_or_die(Fnameptr->stagefilename, "r", "Loading stage information ", verbose);
 
-	fscanf(fp, "%d", &Locptr->Nstages);
+	if (fscanf(fp, "%d", &Locptr->Nstages) != 1 || Locptr->Nstages < 0) danu_input_abort("stage-point count in the .stage header (missing or negative)");
 	fgetc(fp); // Retrieve closing EOL
 
 	Locptr->stage_loc_x = memory_allocate_numeric_legacy(Locptr->Nstages);
@@ -151,7 +156,7 @@ void LoadWeir(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr,
 	Statesptr->weirs = ON;
 
 	fgets(buff, LINE_BUFFER_LEN, fp);
-	sscanf(buff, "%i", &nw);
+	if (sscanf(buff, "%i", &nw) != 1 || nw < 0) danu_input_abort("weir/structure count in the .weir header (missing or negative)");
 
 	Arrptr->weir_count = nw;
 
@@ -434,7 +439,7 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 		tmp_chan.N_Channel_Segments = tmp_int; // CCS
 		ChannelSegmentType *csp = &tmp_chan; // CCS
 
-		fscanf(fp, "%i", &npoints);
+		if (fscanf(fp, "%i", &npoints) != 1 || npoints < 0) danu_input_abort("point count for a channel segment (missing or negative)");
 		if (verbose == ON) printf("%i points in channel segment %i\n", npoints, chseg);
 
 		//setup local temporary arrays, Note the () at the end ensures all elements are initialised to zero
@@ -1081,7 +1086,7 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 	// Por_Ident=2
 	else if (Parptr->Por_Ident == 2)
 	{
-		fscanf(fp, "%799s %i", dum, &Parptr->zsz);
+		if (fscanf(fp, "%799s %i", dum, &Parptr->zsz) != 2 || Parptr->zsz < 0) danu_input_abort("porosity layer count (nlayers) (missing or negative)");
 		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->maxelev);
 		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->zlev);
 
@@ -1133,7 +1138,7 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 	// Por_Ident=4
 	else if (Parptr->Por_Ident == 4)
 	{
-		fscanf(fp, "%799s %i", dum, &Parptr->zsz);
+		if (fscanf(fp, "%799s %i", dum, &Parptr->zsz) != 2 || Parptr->zsz < 0) danu_input_abort("porosity layer count (nlayers) (missing or negative)");
 		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->maxelev);
 		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->zlev);
 		fscanf(fp, "%799s", dum);
@@ -1499,9 +1504,9 @@ FILE* LoadDomainGeometry
 	FILE *fp = fopen_or_die(filename, "rb", "Loading DEM", verbose);
 
 	danu_read_token(fp, dum, sizeof(dum), "DEM header key (ncols)");
-	fscanf(fp, "%i", &Parptr->xsz);
+	if (fscanf(fp, "%i", &Parptr->xsz) != 1 || Parptr->xsz < 0) danu_input_abort("DEM header ncols (missing or negative)");
 	danu_read_token(fp, dum, sizeof(dum), "DEM header key (nrows)");
-	fscanf(fp, "%i", &Parptr->ysz);
+	if (fscanf(fp, "%i", &Parptr->ysz) != 1 || Parptr->ysz < 0) danu_input_abort("DEM header nrows (missing or negative)");
 	danu_read_token(fp, dum, sizeof(dum), "DEM header key (xllcorner)");
 	fscanf(fp, "%" NUM_FMT"", &Parptr->blx);
 	danu_read_token(fp, dum, sizeof(dum), "DEM header key (yllcorner)");
@@ -2197,9 +2202,9 @@ void LoadRainmask(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *States
 	fp = fopen_or_die(Fnameptr->rainmaskname, "rb", "Loading distributed rain mask", verbose);
 
 	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (ncols)");
-	fscanf(fp, "%i", &Parptr->xsz);
+	if (fscanf(fp, "%i", &Parptr->xsz) != 1 || Parptr->xsz < 0) danu_input_abort("rain-mask header ncols (missing or negative)");
 	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (nrows)");
-	fscanf(fp, "%i", &Parptr->ysz);
+	if (fscanf(fp, "%i", &Parptr->ysz) != 1 || Parptr->ysz < 0) danu_input_abort("rain-mask header nrows (missing or negative)");
 	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (xllcorner)");
 	fscanf(fp, "%" NUM_FMT"", &Parptr->blx);
 	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (yllcorner)");
