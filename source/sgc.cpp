@@ -1,3 +1,6 @@
+// Danu (GPL-3.0), 2026-12-16: SGC catchment-area / bed / levee ascii-raster headers
+// are read with %79s (destination is dum[80]) so a long whitespace-free header token
+// from one of those files cannot overflow the stack buffer (was unbounded fscanf %s).
 /*
 *****************************************************************************
 SUB GRID CHANNELS
@@ -346,8 +349,8 @@ void CalcSGCz(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr,
 		else
 		{
 			if (verbose == ON) printf("Loading SGCcat_area:\t%s\t", Fnameptr->SGCbedfilename);
-			for (i = 0; i<5; i++) fscanf(fpa, "%s %s", dum, dum);
-			fscanf(fpa, "%s %" NUM_FMT"", dum, &no_data);
+			for (i = 0; i<5; i++) fscanf(fpa, "%79s %79s", dum, dum);
+			fscanf(fpa, "%79s %" NUM_FMT"", dum, &no_data);
 		}
 	}
 	// Open bed and channel area files if they exsist
@@ -362,8 +365,8 @@ void CalcSGCz(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr,
 		else
 		{
 			if (verbose == ON) printf("Loading SGCbed:\t%s\t", Fnameptr->SGCbedfilename);
-			for (i = 0; i<5; i++) fscanf(fpb, "%s %s", dum, dum);
-			fscanf(fpb, "%s %" NUM_FMT"", dum, &no_data);
+			for (i = 0; i<5; i++) fscanf(fpb, "%79s %79s", dum, dum);
+			fscanf(fpb, "%79s %" NUM_FMT"", dum, &no_data);
 		}
 	}
 	//// Open levee files if they exsist
@@ -378,8 +381,8 @@ void CalcSGCz(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr,
 		else
 		{
 			if (verbose == ON) printf("Loading SGClevee:\t%s\t", Fnameptr->SGCleveefilename);
-			for (i = 0; i<5; i++) fscanf(fp_levee, "%s %s", dum, dum);
-			fscanf(fp_levee, "%s %" NUM_FMT"", dum, &no_data);
+			for (i = 0; i<5; i++) fscanf(fp_levee, "%79s %79s", dum, dum);
+			fscanf(fp_levee, "%79s %" NUM_FMT"", dum, &no_data);
 		}
 	}
 	// Populate SGCptr with further parameters needed by certain channel models (such as the power shaped channel)
