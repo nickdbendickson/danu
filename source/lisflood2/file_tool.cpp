@@ -1,3 +1,11 @@
+// Danu (GPL-3.0), 2026-12-16: the grid readers (read_file_asc, read_file_bin) and
+// compare_grids/make_filename are hardened against hostile or truncated files and
+// long paths: ascii header keys are read with danu_read_token instead of an unbounded
+// %s into dum[800]; ncols/nrows must read successfully, be non-negative and give a
+// cell count that fits the int index used downstream (a crafted binary header such as
+// 65536 x 65536 wrapped the int product to 0, passed the file-length check and then
+// wrote past a zero-size allocation); make_filename and compare_grids build names with
+// snprintf into buffers sized for the longest accepted path.
 // Danu (GPL-3.0), 2026-12-16: the binary/ascii output gzip calls go through
 // danu_gzip_file() in ../danu_shell.h instead of sprintf()+system() on an unquoted
 // file name, so an output path with shell metacharacters cannot inject a command.
@@ -7,6 +15,8 @@
 #include "file_tool.h"
 #include "../utility.h"
 #include "../danu_shell.h"
+#include "../danu_token.h"
+#include <limits.h>
 
 #if _NETCDF == 1
 #include <netcdf.h>
@@ -454,6 +464,26 @@ void write_time(const int SaveNumber, const NUMERIC_TYPE curr_time,
 #endif
 }
 
+// Reject a grid whose header gives a negative size or a cell count that does not fit
+// the int indices used by the callers (ncols * nrows is computed in 64 bits here, so a
+// crafted header cannot wrap it). Reports and exits in the project's fatal-error form.
+static void danu_input_abort_ft(const char *what)
+{
+	fprintf(stderr, "ERROR: %s. Aborting.\n", what);
+	printf("ERROR: %s. Aborting.\n", what);
+	exit(-1);
+}
+
+static void danu_check_grid_dims(const char *what, long long ncols, long long nrows)
+{
+	if (ncols < 0 || nrows < 0 || ncols * nrows > (long long)INT_MAX)
+	{
+		fprintf(stderr, "ERROR: %s: invalid grid size %lld x %lld (negative, or more cells than fit an int). Aborting.\n", what, ncols, nrows);
+		printf("ERROR: %s: invalid grid size %lld x %lld (negative, or more cells than fit an int). Aborting.\n", what, ncols, nrows);
+		exit(-1);
+	}
+}
+
 ///
 /// if data is NULL, data is allocated within this function and must be freed by user with memory_free_legacy
 ///
@@ -464,12 +494,19 @@ void read_file_asc(FILE *fp, const NUMERIC_TYPE nodata, int * num_cols, int * nu
 	int i, j;
 	int ncols, nrows;
 
-	fscanf(fp, "%s %i", dum, &ncols);
-	fscanf(fp, "%s %i", dum, &nrows);
-	fscanf(fp, "%s %" NUM_FMT"", dum, xllcorner);
-	fscanf(fp, "%s %" NUM_FMT"", dum, yllcorner);
-	fscanf(fp, "%s %" NUM_FMT"", dum, cell_size);
-	fscanf(fp, "%s %" NUM_FMT"", dum, &no_data_value);
+	danu_read_token(fp, dum, sizeof(dum), "ascii grid header key (ncols)");
+	if (fscanf(fp, "%i", &ncols) != 1) danu_input_abort_ft("ascii grid header ncols is missing or not a number");
+	danu_read_token(fp, dum, sizeof(dum), "ascii grid header key (nrows)");
+	if (fscanf(fp, "%i", &nrows) != 1) danu_input_abort_ft("ascii grid header nrows is missing or not a number");
+	danu_check_grid_dims("ascii grid header", ncols, nrows);
+	danu_read_token(fp, dum, sizeof(dum), "ascii grid header key (xllcorner)");
+	fscanf(fp, "%" NUM_FMT"", xllcorner);
+	danu_read_token(fp, dum, sizeof(dum), "ascii grid header key (yllcorner)");
+	fscanf(fp, "%" NUM_FMT"", yllcorner);
+	danu_read_token(fp, dum, sizeof(dum), "ascii grid header key (cellsize)");
+	fscanf(fp, "%" NUM_FMT"", cell_size);
+	danu_read_token(fp, dum, sizeof(dum), "ascii grid header key (NODATA_value)");
+	fscanf(fp, "%" NUM_FMT"", &no_data_value);
 
 	*num_cols = ncols;
 	*num_rows = nrows;
@@ -486,7 +523,7 @@ void read_file_asc(FILE *fp, const NUMERIC_TYPE nodata, int * num_cols, int * nu
 		for (i = 0; i < ncols; i++)
 		{
 			int index = i + j*ncols;
-			NUMERIC_TYPE value;
+			NUMERIC_TYPE value = no_data_value; // a failed read leaves the cell as NODATA, not stack garbage
 			fscanf(fp, "%" NUM_FMT"", &value);
 			if ((int)value == (int)no_data_value)
 				value = nodata;// 1e10;
@@ -532,6 +569,7 @@ void read_file_bin(FILE *fp, const char * filename, const NUMERIC_TYPE nodata, i
 
 	ncols = header_int[0];
 	nrows = header_int[1];
+	danu_check_grid_dims(filename, ncols, nrows);
 
 	if (fseek(fp, 0, SEEK_END) != 0)
 	{
@@ -541,7 +579,7 @@ void read_file_bin(FILE *fp, const char * filename, const NUMERIC_TYPE nodata, i
 
 	long file_length = ftell(fp);
 
-	if (file_length != 8 + (4 + ncols * nrows) * sizeof(NUMERIC_TYPE))
+	if (file_length < 0 || (unsigned long long)file_length != 8ULL + (4ULL + (unsigned long long)ncols * (unsigned long long)nrows) * sizeof(NUMERIC_TYPE))
 	{
 		printf("File read error: length mismatch, possible incorrect precision. Expect: %s %s\n", NUMERIC_TYPE_NAME, filename);
 		exit(0);
@@ -564,8 +602,8 @@ void read_file_bin(FILE *fp, const char * filename, const NUMERIC_TYPE nodata, i
 	}
 	NUMERIC_TYPE *data_grid = *data;
 
-	count = fread(*data, sizeof(NUMERIC_TYPE), ncols * nrows, fp);
-	if (count != ncols * nrows)
+	count = fread(*data, sizeof(NUMERIC_TYPE), (size_t)ncols * (size_t)nrows, fp);
+	if ((size_t)count != (size_t)ncols * (size_t)nrows)
 	{
 		printf("File read error %s\n", filename);
 		exit(0);
@@ -729,28 +767,34 @@ NUMERIC_TYPE sum_value(NUMERIC_TYPE A, NUMERIC_TYPE B, NUMERIC_TYPE depth_thresh
 	return value;
 }
 
-void make_filename(const char *root, const int SaveNumber, const char *extension, const OutputParams* output_params, char * filename)
+void make_filename(const char *root, const int SaveNumber, const char *extension, const OutputParams* output_params, char * filename, size_t cap)
 {
 	// check if there is a savenumber to add and create filename
+	int n;
 	if (SaveNumber >= 0 && SaveNumber <= 9999)
-		sprintf(filename, "%s-%.4d%s", root, SaveNumber, extension);
+		n = snprintf(filename, cap, "%s-%.4d%s", root, SaveNumber, extension);
 	else if (SaveNumber > 9999)
-		sprintf(filename, "%s-%d%s", root, SaveNumber, extension);
+		n = snprintf(filename, cap, "%s-%d%s", root, SaveNumber, extension);
 	else
-		sprintf(filename, "%s%s", root, extension);
+		n = snprintf(filename, cap, "%s%s", root, extension);
 
+	const char *suffix = "";
 	if (output_params->standard_extensions == ON)
 	{
 		if (output_params->binary_out == ON)
-			strcat(filename, ".bin");
+			suffix = ".bin";
 		else if (output_params->ascii_out == ON)
-			strcat(filename, ".asc");
+			suffix = ".asc";
 	}
 	else
 	{
 		if (output_params->binary_out == ON)
-			strcat(filename, "b");
+			suffix = "b";
 	}
+	// the name plus the optional suffix must fit; abort rather than write a truncated name
+	if (n < 0 || (size_t)n + strlen(suffix) >= cap)
+		danu_input_abort_ft("output file name too long; shorten the results root");
+	strcat(filename, suffix);
 }
 
 /*
@@ -777,7 +821,7 @@ void write_grid(const char *root, const int SaveNumber,
 #endif
 	if (output_params->binary_out == ON)
 	{
-		make_filename(root, SaveNumber, extension, output_params, filename);
+		make_filename(root, SaveNumber, extension, output_params, filename, sizeof(filename));
 		write_file_bin(filename, data, grid_cols, grid_rows, grid_cols_padded, xllcorner, yllcorner, cell_size);
 
 		// check if we need to zip the file up
@@ -789,7 +833,7 @@ void write_grid(const char *root, const int SaveNumber,
 	if (output_params->ascii_out == ON ||
 		(output_params->netcdf_out == ON && write_netcdf == 0)) // if netcdf not implemented for this grid, default to ascii
 	{
-		make_filename(root, SaveNumber, extension, output_params, filename);
+		make_filename(root, SaveNumber, extension, output_params, filename, sizeof(filename));
 		write_file_asc(filename, data, grid_cols, grid_rows, grid_cols_padded, xllcorner, yllcorner, cell_size);
 
 		// check if we need to zip the file up
@@ -927,9 +971,9 @@ void compare_grids(char* message, const int grid_cols, const int grid_rows, cons
 void compare_grids(char* dir1, char* dir2, char* prefix, char* ext)
 {
 	int count = 0;
-	char filename[256];
-	char file1[512];
-	char file2[512];
+	char filename[1024];
+	char file1[2048];
+	char file2[2048];
 	const NUMERIC_TYPE nodata = -9999;
 	int num_cols1; int num_rows1; NUMERIC_TYPE  xllcorner1; NUMERIC_TYPE  yllcorner1; NUMERIC_TYPE  cell_size1;
 	int num_cols2; int num_rows2; NUMERIC_TYPE  xllcorner2; NUMERIC_TYPE  yllcorner2; NUMERIC_TYPE  cell_size2;
@@ -942,15 +986,15 @@ void compare_grids(char* dir1, char* dir2, char* prefix, char* ext)
 	printf("Compare dir1: %s\n", dir1);
 	printf("Compare dir2: %s\n", dir2);
 
-	sprintf(filename, "%s-%04d%s", prefix, count, ext);
+	snprintf(filename, sizeof(filename), "%s-%04d%s", prefix, count, ext);
 
 	printf("%s\tA(!=0)\tB(!=0)\t0\t1e-1\t1e-2\t1e-3\t1e-4\t1e-5\t1e-6\t1e-7\t1e-8\t1e-9\t1e-10\t1e-11\t1e-12\t1e-13\t1e-14\t1e-15\t\n", filename);
 
 	do
 	{
-		sprintf(filename, "%s-%04d%s", prefix, count, ext);
-		sprintf(file1, "%s" FILE_SEP"%s", dir1, filename);
-		sprintf(file2, "%s" FILE_SEP"%s", dir2, filename);
+		snprintf(filename, sizeof(filename), "%s-%04d%s", prefix, count, ext);
+		snprintf(file1, sizeof(file1), "%s" FILE_SEP"%s", dir1, filename);
+		snprintf(file2, sizeof(file2), "%s" FILE_SEP"%s", dir2, filename);
 
 		if (!fexist(file1) || !fexist(file2))
 			break;

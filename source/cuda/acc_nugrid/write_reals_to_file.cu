@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-16: csv path built with snprintf into fullpath[800] (was a
+// 255-byte buffer, sprintf or a silently truncating snprintf).
 #include "write_reals_to_file.cuh"
 
 __host__ void lis::cuda::acc_nugrid::write_reals_to_file
@@ -22,9 +24,9 @@ __host__ void lis::cuda::acc_nugrid::write_reals_to_file
 
 	FILE* fp;
 
-	char fullpath[255];
+	char fullpath[800];
 
-	sprintf(fullpath, "%s%s%s", respath, filename, ".csv");
+	snprintf(fullpath, sizeof(fullpath), "%s%s%s", respath, filename, ".csv");
 
 	fp = fopen(fullpath, "w");
 
