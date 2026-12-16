@@ -1,8 +1,12 @@
+// Danu (GPL-3.0), 2026-12-16: the binary/ascii output gzip calls go through
+// danu_gzip_file() in ../danu_shell.h instead of sprintf()+system() on an unquoted
+// file name, so an output path with shell metacharacters cannot inject a command.
 #include "../lisflood.h"
 #include "../VersionHistory.h"
 #include "lisflood2.h"
 #include "file_tool.h"
 #include "../utility.h"
+#include "../danu_shell.h"
 
 #if _NETCDF == 1
 #include <netcdf.h>
@@ -758,7 +762,6 @@ void write_grid(const char *root, const int SaveNumber,
 	const NUMERIC_TYPE *data, const int grid_cols, const int grid_rows, const int grid_cols_padded, const NUMERIC_TYPE xllcorner, const NUMERIC_TYPE yllcorner, const NUMERIC_TYPE cell_size, OutputParams* output_params)
 {
 	char filename[1024];
-	char tmp_sys_com[1024 + 11];
 
 	int write_netcdf = 0;
 #if _NETCDF == 1
@@ -780,8 +783,7 @@ void write_grid(const char *root, const int SaveNumber,
 		// check if we need to zip the file up
 		if (output_params->call_gzip == ON)
 		{
-			sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", filename);
-			system(tmp_sys_com);
+			danu_gzip_file(filename);
 		}
 	}
 	if (output_params->ascii_out == ON ||
@@ -793,8 +795,7 @@ void write_grid(const char *root, const int SaveNumber,
 		// check if we need to zip the file up
 		if (output_params->call_gzip == ON)
 		{
-			sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", filename);
-			system(tmp_sys_com);
+			danu_gzip_file(filename);
 		}
 	}
 }

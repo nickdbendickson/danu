@@ -1,3 +1,7 @@
+// Danu (GPL-3.0), 2026-12-16: output-folder creation and the .stage/.mass gzip calls
+// go through danu_make_dir()/danu_gzip_file() in source/danu_shell.h instead of
+// sprintf()+system() on an unquoted results path, which let a .par file's dir/results
+// name inject shell commands. The tmp_sys_com[768] command buffer is no longer needed.
 // Danu (GPL-3.0), 2026-12-15: -resroot CLI argument read with a width limit (was unbounded
 // sscanf into res_prefix[256]).
 // Danu: modified from LISFLOOD-FP 8.3 (GPL-3.0), 2026-12-08: FV2 and DG2 run on
@@ -21,6 +25,7 @@ Tel: +44-117-928-9108, Fax: +44-117-928-7878
 #include "lisflood2/lisflood_processing.h"
 #include "utility.h"
 #include "sgc.h"
+#include "danu_shell.h"
 #include "swe/fv1.h"
 #include "swe/dg2.h"
 #include "gpu/swe/swe_simulate.h"
@@ -51,7 +56,6 @@ int main(int argc, char *argv[])
 	FILE *tmp_fp;
 	char t1[768]; // Danu: was 255; resrootname is up to 511 characters (2026-12-14)
 	NUMERIC_TYPE tmp;
-	char tmp_sys_com[768]; // temporary string to hold system command (Danu: was 255)
 
 	// Instances of Structures
 	Arrays Raster;
@@ -334,8 +338,7 @@ int main(int argc, char *argv[])
 		if (fexist(ParFp.res_dirname) == 0) // check if it doesn't exist
 		{
 			//create output folder
-			sprintf(tmp_sys_com, "%s%s", "mkdir ", ParFp.res_dirname);
-			system(tmp_sys_com);
+			danu_make_dir(ParFp.res_dirname);
 		}
 		//set the resroot to include the folder information
 		sprintf(ParFp.resrootname, "%s" FILE_SEP"%s", ParFp.res_dirname, ParFp.res_prefix);
@@ -849,15 +852,13 @@ int main(int argc, char *argv[])
 	if (SimStates.save_stages == ON) fclose(Fps.stage_fp);
 	sprintf(t1, "%s%s", ParFp.resrootname, ".stage");
 	if (SimStates.call_gzip == ON) {
-		sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", t1);
-		system(tmp_sys_com);
+		danu_gzip_file(t1);
 	}
 
 	if (Fps.mass_fp != NULL) fclose(Fps.mass_fp);
 	sprintf(t1, "%s%s", ParFp.resrootname, ".mass");
 	if (SimStates.call_gzip == ON) {
-		sprintf(tmp_sys_com, "%s%s", "gzip -9 -f ", t1);
-		system(tmp_sys_com);
+		danu_gzip_file(t1);
 	}
 	// FEOL Dam output
 	if (Statesptr->DamMode == ON)
