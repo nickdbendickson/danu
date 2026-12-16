@@ -21,6 +21,22 @@ TOL=${5:-0.00001}
 N=100
 R=20
 
+# Resolve path-like arguments against the invocation directory before we cd
+# away: a value containing a slash is made absolute, a bare command name is
+# left alone for PATH lookup. Otherwise "build/lisflood" stops resolving once
+# we are inside $WORK/case and the run exits as a spurious setup error.
+abspath() {
+  case "$1" in
+    /*)  printf '%s\n' "$1" ;;
+    */*) printf '%s\n' "$(pwd)/$1" ;;
+    *)   printf '%s\n' "$1" ;;
+  esac
+}
+LISFLOOD=$(abspath "$LISFLOOD")
+GENDEM=$(abspath "$GENDEM")
+GENSTART=$(abspath "$GENSTART")
+case "$WORK" in /*) ;; *) WORK="$(pwd)/$WORK" ;; esac
+
 mkdir -p "$WORK/case" "$WORK/out"
 cd "$WORK/case"
 
