@@ -22,20 +22,26 @@ N=100
 R=20
 
 # Resolve path-like arguments against the invocation directory before we cd
-# away: a value containing a slash is made absolute, a bare command name is
+# away: a value with a path separator is made absolute, a bare command name is
 # left alone for PATH lookup. Otherwise "build/lisflood" stops resolving once
-# we are inside $WORK/case and the run exits as a spurious setup error.
+# we are inside $WORK/case and the run exits as a spurious setup error. The
+# "already absolute" cases cover POSIX ("/.."), Windows drive letters ("C:/..",
+# "C:\..") and UNC/root backslash paths so MSYS/Git Bash invocations are not
+# mangled by prefixing the (POSIX) working directory.
 abspath() {
   case "$1" in
-    /*)  printf '%s\n' "$1" ;;
-    */*) printf '%s\n' "$(pwd)/$1" ;;
-    *)   printf '%s\n' "$1" ;;
+    /* | [A-Za-z]:* | \\*) printf '%s\n' "$1" ;;
+    */* | *\\*)            printf '%s\n' "$(pwd)/$1" ;;
+    *)                     printf '%s\n' "$1" ;;
   esac
 }
 LISFLOOD=$(abspath "$LISFLOOD")
 GENDEM=$(abspath "$GENDEM")
 GENSTART=$(abspath "$GENSTART")
-case "$WORK" in /*) ;; *) WORK="$(pwd)/$WORK" ;; esac
+case "$WORK" in
+  /* | [A-Za-z]:* | \\*) ;;
+  *) WORK="$(pwd)/$WORK" ;;
+esac
 
 mkdir -p "$WORK/case" "$WORK/out"
 cd "$WORK/case"
@@ -57,11 +63,15 @@ printf 'DEMfile     flat.dem\nstartfile   flat.wd\ndg2\n' > prep.par
 "$GENDEM"   prep.par >/dev/null 2>&1 || { echo "setup: generateDG2DEM failed";  exit 2; }
 "$GENSTART" prep.par >/dev/null 2>&1 || { echo "setup: generateDG2start failed"; exit 2; }
 
+# dirroot is written relative to the run directory ($WORK/case, our cwd), not as
+# an absolute path: lisflood's read_string_param reads it with sscanf("%255s"),
+# which stops at the first space, so an absolute $WORK containing a space would
+# be silently truncated. "../out" has no space and resolves to $WORK/out.
 cat > sym.par <<EOF
 DEMfile     flat.dem
 startfile   flat.wd
 resroot     sym
-dirroot     $WORK/out
+dirroot     ../out
 sim_time    5.0
 initial_tstep 1.0
 massint     5.0
