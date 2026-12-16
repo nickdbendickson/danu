@@ -1,3 +1,7 @@
+// Danu (GPL-3.0), 2026-12-16: boundary-condition lines are parsed with %7s/%31s field
+// widths matching bdytype_buf[8]/timeseries[32], and boundary.timeseries is filled with
+// snprintf; an unbounded sscanf "%s" / sprintf previously overflowed these buffers on a
+// long token in an untrusted boundary file.
 #include "read_bdy_conds.cuh"
 
 void lis::cuda::acc_nugrid::read_bdy_conds
@@ -61,7 +65,7 @@ void lis::cuda::acc_nugrid::read_bdy_conds
 			return;
 		}
 
-		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s", &filedir, &lower, &upper, bdytype_buf);
+		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s", &filedir, &lower, &upper, bdytype_buf);
 	}
 
 	fclose(fp);
@@ -138,22 +142,22 @@ void lis::cuda::acc_nugrid::read_bdy_conds
 	else if ( !strncmp(bdytype_buf, "HFIX", 4) )
 	{
 		bdytype = HFIX;
-		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %" NUM_FMT, &filedir, &lower, &upper, bdytype_buf, &inlet);
+		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %" NUM_FMT, &filedir, &lower, &upper, bdytype_buf, &inlet);
 	}
 	else if ( !strncmp(bdytype_buf, "HVAR", 4) )
 	{
 		bdytype = HVAR;
-		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %s", &filedir, &lower, &upper, bdytype_buf, timeseries);
+		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %31s", &filedir, &lower, &upper, bdytype_buf, timeseries);
 	}
 	else if ( !strncmp(bdytype_buf, "QFIX", 4) )
 	{
 		bdytype = QFIX;
-		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %" NUM_FMT, &filedir, &lower, &upper, bdytype_buf, &inlet);
+		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %" NUM_FMT, &filedir, &lower, &upper, bdytype_buf, &inlet);
 	}
 	else if ( !strncmp(bdytype_buf, "QVAR", 4) )
 	{
 		bdytype = QVAR;
-		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %s %s", &filedir, &lower, &upper, bdytype_buf, timeseries);
+		sscanf(str, "%c %" NUM_FMT " %" NUM_FMT " %7s %31s", &filedir, &lower, &upper, bdytype_buf, timeseries);
 	}
 
 	boundary.start = (lower - origin) / pars.dx;
@@ -162,5 +166,5 @@ void lis::cuda::acc_nugrid::read_bdy_conds
 	boundary.bdytype = bdytype;
 	boundary.inlet = inlet;
 //	boundary.BCi = BCi;
-	sprintf(boundary.timeseries, "%s", timeseries);
+	snprintf(boundary.timeseries, sizeof(boundary.timeseries), "%s", timeseries);
 }

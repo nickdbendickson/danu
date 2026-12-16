@@ -1,3 +1,5 @@
+// Danu (GPL-3.0), 2026-12-16: the save-interval line is parsed with a %63s field width
+// matching buf[64]; an unbounded sscanf "%s" previously overflowed it on a long token.
 #pragma once
 
 #include "../types/real.h"
@@ -42,7 +44,7 @@ typedef struct SaveInterval
                 return;
             }
     
-            sscanf(str, "%s %" NUM_FRMT, buf, &interval);
+            sscanf(str, "%63s %" NUM_FRMT, buf, &interval);
         }
     
         this->interval = interval;
