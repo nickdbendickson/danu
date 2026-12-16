@@ -2549,6 +2549,11 @@ void LoadDamMask(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, DamData *Damptr
 		
 	read_file(Fnameptr->DamMaskfilename, no_data_value, &num_cols, &num_rows, &Arrptr->DamMask, &xllcorner, &yllcorner, &cell_size);
 
+	// the mask is indexed with the DEM's dimensions below and in the dam processing, so a
+	// mask of another size would be read out of bounds
+	if (num_cols != Parptr->xsz || num_rows != Parptr->ysz)
+		danu_input_abort("dam mask grid size does not match the DEM (ncols/nrows must be equal)");
+
 	// Changes DEM to DEM_NO_DATA where mask is negative (no flow cells). No flow cells are ignored in 2-D solver.
 	for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
 	{

@@ -1,39 +1,13 @@
+// Danu (GPL-3.0), 2026-12-16: gzip goes through danu_gzip_file() in ../../danu_shell.h
+// (the shared, unit-tested quoting) instead of a third local copy of the helper.
 // Danu (GPL-3.0), 2026-12-15: VTK output names built with snprintf into an
 // enlarged fullpath buffer (was char[255] written by sprintf) and gzip run
-// through the shell-quoting danu_gzip_file() helper below (was an inline
+// through the shell-quoting danu_gzip_file() helper (was an inline
 // "gzip -9 -f " + fullpath command passed to system() unquoted); a long
 // resrootname can neither overflow the buffer nor inject into the shell.
 #include "write_soln_vtk.cuh"
 
-#include <string>
-
-// Danu (GPL-3.0), 2026-12-15: gzip a file via a shell-quoted command, mirroring
-// danu_gzip_file() in source/cuda/io.templates.cpp, so a resrootname holding a
-// space or shell metacharacter cannot inject into system(). Replaces the inline
-// "gzip -9 -f " + fullpath command these VTK writers passed to system() unquoted.
-static inline void danu_gzip_file(const char* filename)
-{
-	std::string cmd = "gzip -9 -f ";
-#ifdef _WIN32
-	for (const char* c = filename; *c; c++)
-		if (*c == '%' || *c == '"')
-		{
-			fprintf(stderr, "Warning: not gzipping %s (name contains '%%' or a double quote)\n", filename);
-			return;
-		}
-	cmd += '"'; cmd += filename; cmd += '"';
-#else
-	cmd += '\'';
-	for (const char* c = filename; *c; c++)
-	{
-		if (*c == '\'') cmd += "'\\''";
-		else cmd += *c;
-	}
-	cmd += '\'';
-#endif
-	if (system(cmd.c_str()) != 0)
-		fprintf(stderr, "Warning: %s failed\n", cmd.c_str());
-}
+#include "../../danu_shell.h"
 
 __host__ void lis::cuda::acc_nugrid::write_soln_vtk
 (
