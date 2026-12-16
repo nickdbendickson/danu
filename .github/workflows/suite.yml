@@ -29,6 +29,19 @@ jobs:
           pip install numpy
           python3 tests/compare_suite.py work/out C1 F1 --md cmp.md
           cat cmp.md >> "$GITHUB_STEP_SUMMARY"
+  linux-cuda:
+    # Compile-only: nvcc builds the CUDA (.cu) back end. No GPU is needed to compile,
+    # and until now nothing in CI compiled the CUDA sources at all. Ubuntu's CUDA 12.0
+    # toolkit needs a host compiler <= g++-12 (the runner's default is g++-13).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y libnuma-dev libnetcdf-dev nvidia-cuda-toolkit g++-12
+      - name: Build with CUDA (compile only)
+        run: |
+          cmake -S source -B buildcuda -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-12 -DCMAKE_CUDA_ARCHITECTURES=61
+          cmake --build buildcuda -j4 --target lisflood
   linux-opencl:
     runs-on: ubuntu-24.04
     steps:
