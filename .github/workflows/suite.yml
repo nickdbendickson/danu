@@ -21,6 +21,8 @@ jobs:
           cmake --build build -j4 --target lisflood generateDG2DEM generateDG2start
           cmake -S source -B buildf -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake
           cmake --build buildf -j4 --target lisflood generateDG2DEM generateDG2start
+      - name: DG2 slope-limiter symmetry regression (exercises the limitslopes path)
+        run: sh tests/check_dg2_limiter_symmetry.sh build/lisflood build/generateDG2DEM build/generateDG2start
       - name: Grid reader checks (malformed and hostile grids, long names)
         run: sh tests/check_grid_readers.sh buildf/lisflood
       - name: Small cases on CPU
