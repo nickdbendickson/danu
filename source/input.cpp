@@ -1610,8 +1610,9 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 	BCptr->numPS = -1;
 
 	// BOUNDARY CONDITION STUFF
-	numBCs = 2 * Parptr->xsz + 2 * Parptr->ysz;
-	danu_check_count((long long)numBCs * 80, "boundary name buffer: (2*ncols+2*nrows)*80 exceeds the maximum addressable size");
+	long long numBCs_count = 2LL * Parptr->xsz + 2LL * Parptr->ysz;
+	danu_check_count(numBCs_count * 80, "boundary name buffer: (2*ncols+2*nrows)*80 exceeds the maximum addressable size");
+	numBCs = (int)numBCs_count; // overflow-safe narrowing: the guard above bounds numBCs_count*80 <= INT_MAX
 	BCptr->BC_Ident = new ESourceType[numBCs];
 	BCptr->BC_Val = memory_allocate_numeric_legacy(numBCs);
 	BCptr->BC_Name = new char[numBCs * 80];
@@ -2004,8 +2005,9 @@ void LoadBCVar(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr
 
 	char name_buffer[255], units[80];
 
-	numBCs = 2 * Parptr->xsz + 2 * Parptr->ysz;
-	danu_check_count((long long)numBCs * 80, "boundary name buffer: (2*ncols+2*nrows)*80 exceeds the maximum addressable size");
+	long long numBCs_count = 2LL * Parptr->xsz + 2LL * Parptr->ysz;
+	danu_check_count(numBCs_count * 80, "boundary name buffer: (2*ncols+2*nrows)*80 exceeds the maximum addressable size");
+	numBCs = (int)numBCs_count; // overflow-safe narrowing: the guard above bounds numBCs_count*80 <= INT_MAX
 	BCptr->BC_TimeSeries = new TimeSeries*[numBCs];
 
 	for (i = 0; i < numBCs; i++)
