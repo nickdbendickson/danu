@@ -1,3 +1,10 @@
+// Danu (GPL-3.0), 2026-12-17: grid dimensions and allocation counts from untrusted input
+// are also range-checked (danu_check_count) so the int products used for allocation sizes
+// and cell indexing cannot overflow: DEM/rain-mask (ncols+1)*(nrows+1), porosity
+// ncols*nrows*nlayers(*4), a channel segment's npoints*80 and the boundary perimeter's
+// (2*ncols+2*nrows)*80 name buffers. A huge-but-
+// positive dimension that passed the >= 0 check would otherwise wrap to a small/negative
+// int, under-allocate, and let the fill loops write past the buffer (heap overflow).
 // Danu (GPL-3.0), 2026-12-16: extended the danu_read_token header-key reads to the
 // remaining ascii-raster loaders - LoadDistInfil, LoadManningsn, LoadSGCManningsn,
 // LoadSGCdirn, LoadStart and LoadStartQ2D (.Qx/.Qy) - which still used a %799s field
@@ -446,6 +453,7 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 		ChannelSegmentType *csp = &tmp_chan; // CCS
 
 		if (fscanf(fp, "%i", &npoints) != 1 || npoints <= 0) danu_input_abort("point count for a channel segment (missing or not positive; a segment with zero points leaves ap[0] out of bounds)");
+		danu_check_count((long long)npoints * 80, "channel point count: npoints*80 (name buffer) exceeds the maximum addressable size");
 		if (verbose == ON) printf("%i points in channel segment %i\n", npoints, chseg);
 
 		//setup local temporary arrays, Note the () at the end ensures all elements are initialised to zero
@@ -1097,6 +1105,7 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 	else if (Parptr->Por_Ident == 2)
 	{
 		if (fscanf(fp, "%799s %i", dum, &Parptr->zsz) != 2 || Parptr->zsz < 0) danu_input_abort("porosity layer count (nlayers) (missing or negative)");
+		danu_check_count((long long)Parptr->xsz * Parptr->ysz * Parptr->zsz, "porosity (PVAR) array size: ncols*nrows*nlayers exceeds the maximum addressable element count");
 		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->maxelev);
 		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->zlev);
 
@@ -1122,6 +1131,7 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 		fscanf(fp, "%799s", dum);
 
 		Arrptr->paerial = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz);
+		danu_check_count((long long)Parptr->xsz * Parptr->ysz * 4, "porosity (PBOUND) array size: ncols*nrows*4 exceeds the maximum addressable element count");
 		Arrptr->pbound = memory_allocate_numeric_legacy(Parptr->xsz*Parptr->ysz * 4);
 
 		for (j = 0; j < Parptr->ysz; j++) for (i = 0; i < Parptr->xsz; i++)
@@ -1149,6 +1159,7 @@ void LoadPor(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Arrays *Arrptr, 
 	else if (Parptr->Por_Ident == 4)
 	{
 		if (fscanf(fp, "%799s %i", dum, &Parptr->zsz) != 2 || Parptr->zsz < 0) danu_input_abort("porosity layer count (nlayers) (missing or negative)");
+		danu_check_count((long long)Parptr->xsz * Parptr->ysz * Parptr->zsz * 4, "porosity (PBVAR) array size: ncols*nrows*nlayers*4 exceeds the maximum addressable element count");
 		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->maxelev);
 		fscanf(fp, "%799s %" NUM_FMT"", dum, &Parptr->zlev);
 		fscanf(fp, "%799s", dum);
@@ -1520,6 +1531,7 @@ FILE* LoadDomainGeometry
 	if (fscanf(fp, "%i", &Parptr->xsz) != 1 || Parptr->xsz < 0) danu_input_abort("DEM header ncols (missing or negative)");
 	danu_read_token(fp, dum, sizeof(dum), "DEM header key (nrows)");
 	if (fscanf(fp, "%i", &Parptr->ysz) != 1 || Parptr->ysz < 0) danu_input_abort("DEM header nrows (missing or negative)");
+	danu_check_count(((long long)Parptr->xsz + 1) * ((long long)Parptr->ysz + 1), "DEM grid size: (ncols+1)*(nrows+1) exceeds the maximum addressable cell count");
 	danu_read_token(fp, dum, sizeof(dum), "DEM header key (xllcorner)");
 	fscanf(fp, "%" NUM_FMT"", &Parptr->blx);
 	danu_read_token(fp, dum, sizeof(dum), "DEM header key (yllcorner)");
@@ -1599,6 +1611,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 
 	// BOUNDARY CONDITION STUFF
 	numBCs = 2 * Parptr->xsz + 2 * Parptr->ysz;
+	danu_check_count((long long)numBCs * 80, "boundary name buffer: (2*ncols+2*nrows)*80 exceeds the maximum addressable size");
 	BCptr->BC_Ident = new ESourceType[numBCs];
 	BCptr->BC_Val = memory_allocate_numeric_legacy(numBCs);
 	BCptr->BC_Name = new char[numBCs * 80];
@@ -1992,6 +2005,7 @@ void LoadBCVar(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr
 	char name_buffer[255], units[80];
 
 	numBCs = 2 * Parptr->xsz + 2 * Parptr->ysz;
+	danu_check_count((long long)numBCs * 80, "boundary name buffer: (2*ncols+2*nrows)*80 exceeds the maximum addressable size");
 	BCptr->BC_TimeSeries = new TimeSeries*[numBCs];
 
 	for (i = 0; i < numBCs; i++)
@@ -2218,6 +2232,7 @@ void LoadRainmask(Fnames *Fnameptr, Pars *Parptr, Arrays *Arrptr, States *States
 	if (fscanf(fp, "%i", &Parptr->xsz) != 1 || Parptr->xsz < 0) danu_input_abort("rain-mask header ncols (missing or negative)");
 	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (nrows)");
 	if (fscanf(fp, "%i", &Parptr->ysz) != 1 || Parptr->ysz < 0) danu_input_abort("rain-mask header nrows (missing or negative)");
+	danu_check_count(((long long)Parptr->xsz + 1) * ((long long)Parptr->ysz + 1), "rain-mask grid size: (ncols+1)*(nrows+1) exceeds the maximum addressable cell count");
 	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (xllcorner)");
 	fscanf(fp, "%" NUM_FMT"", &Parptr->blx);
 	danu_read_token(fp, dum, sizeof(dum), "rain-mask header key (yllcorner)");
