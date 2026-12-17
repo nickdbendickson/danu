@@ -67,6 +67,7 @@ inline int danu_scan_token(FILE *fp, char *dst, size_t cap, size_t *len_out)
 
 #include <cstdlib>
 #include <cstring>
+#include <climits>
 
 // Report a fatal input-parse error in the project's usual form (compare fopen_or_die):
 // write to both stderr and stdout, then exit. `what` names the field being read.
@@ -84,6 +85,18 @@ inline void danu_input_abort(const char *what)
 	fprintf(stderr, "ERROR: %s. Aborting.\n", what);
 	printf("ERROR: %s. Aborting.\n", what);
 	exit(-1);
+}
+
+// Reject an element count / grid-cell product read from (or derived from) untrusted
+// input that the engine cannot address. Allocation sizes and cell indices are computed
+// in int throughout ((xsz+1)*(ysz+1), xsz*ysz*zsz, npoints*80, i + j*xsz + k*xsz*ysz),
+// so a value past INT_MAX wraps to a small or negative int: the buffer is under-allocated
+// while the fill loops still run over the full dimensions -- a heap overflow. Callers pass
+// the product already widened to long long; this aborts before any allocation when it
+// (or a negative intermediate) would not fit in a signed 32-bit int.
+inline void danu_check_count(long long count, const char *what)
+{
+	if (count < 0 || count > INT_MAX) danu_input_abort(what);
 }
 
 // Read one whitespace-delimited token into dst[cap], aborting (reject-and-report) if
