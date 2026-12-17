@@ -198,7 +198,6 @@ void dg2::apply_slope_limiter_y
 		}
 
 		// south
-		for (int i = 0; i < Parptr->xsz; i++)
 		{
 			const int j = Parptr->ysz - 1;
 			Arrptr->ETA1y_slopelim[j * Parptr->xsz + i] = C(0.0);
@@ -224,7 +223,7 @@ void dg2::apply_slope_limiter_y
 
 				NUMERIC_TYPE& local_slopelim =
 					Arrptr->ETA1y_slopelim[j * Parptr->xsz + i];
-				local_slopelim = limit_slope(Solverptr, minH, Parptr->dx,
+				local_slopelim = limit_slope(Solverptr, minH, Parptr->dy,
 					backward_const, backward_slope,
 					local_const, local_slope,
 					forward_const, forward_slope);
@@ -240,7 +239,7 @@ void dg2::apply_slope_limiter_y
 
 				NUMERIC_TYPE& local_slopelim =
 					Arrptr->HU1y_slopelim[j * Parptr->xsz + i];
-				local_slopelim = limit_slope(Solverptr, minH, Parptr->dx,
+				local_slopelim = limit_slope(Solverptr, minH, Parptr->dy,
 					backward_const, backward_slope,
 					local_const, local_slope,
 					forward_const, forward_slope);
@@ -256,7 +255,7 @@ void dg2::apply_slope_limiter_y
 
 				NUMERIC_TYPE& local_slopelim =
 					Arrptr->HV1y_slopelim[j * Parptr->xsz + i];
-				local_slopelim = limit_slope(Solverptr, minH, Parptr->dx,
+				local_slopelim = limit_slope(Solverptr, minH, Parptr->dy,
 					backward_const, backward_slope,
 					local_const, local_slope,
 					forward_const, forward_slope);
