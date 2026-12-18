@@ -71,6 +71,14 @@ grep -v '^#' "$HERE/cases.txt" | while read -r name dir par solvers prep fixes; 
   prepare "$name" "$dir" "$par" "$prep" || continue
   for s in $(echo "$solvers" | tr , ' '); do
     keep "$ONLY_S" "$s" || continue
+    # Danu: FV2 has no CPU scheme (source/swe/ holds fv1 and dg2 only), so with
+    # GPU=none and no DANU_SWE_BACKEND there is nothing to run. Skip instead of
+    # recording a failure, and do not print a RESULT line: the callers count
+    # every RESULT without rc=0 as a failed run.
+    if [ "$s" = fv2 ] && [ "$GPU" = none ] && [ -z "$DANU_SWE_BACKEND" ]; then
+      echo "SKIP $name $s $LABEL: no CPU FV2 (use GPU=cuda/metal, or DANU_SWE_BACKEND=cpu)"
+      continue
+    fi
     O=$WORK/out/${name}_${s}_$LABEL; rm -rf "$O"; mkdir -p "$O"
     make_par "$WORK/data/$name/$par" "${fixes:--}" "$s" > "$O/run.par"
     start=$(date +%s)

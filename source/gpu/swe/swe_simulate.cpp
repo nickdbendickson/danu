@@ -62,11 +62,14 @@ R interpolate(const TimeSeries *ts, R t)
 }
 
 // the device the run asked for: DANU_SWE_BACKEND, else a GPU when the
-// .par file has the cuda keyword, else none (LF's CPU FV2)
+// .par file has the cuda keyword, else none (FV1 and DG2 then run LF's own
+// CPU scheme; there is no CPU FV2, so lisflood.cpp stops an FV2 run)
 danu::swe::Device *pick_device(States &states, int verbose, std::string &why)
 {
 	const char *env = getenv("DANU_SWE_BACKEND");
 	std::string want = env ? env : "";
+	// nothing was asked for: say nothing here. FV1 and DG2 drop to LF's own CPU
+	// scheme; an FV2 run is stopped by lisflood.cpp, which prints the reason.
 	if (want.empty() && states.cuda != ON) return NULL;
 	if (want == "cpu") return danu::swe::make_cpu_device(verbose);
 	danu::swe::Device *d = NULL;
@@ -106,6 +109,10 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 	const bool dg2 = (scheme == DSW_SCHEME_DG2);
 	const bool fv1 = (scheme == DSW_SCHEME_FV1);
 	const char *SN = dg2 ? "DG2" : fv1 ? "FV1" : "FV2";
+	// what follows when the devices decline: FV1 and DG2 drop to LF's own CPU
+	// scheme, FV2 has none (source/swe/ holds fv1 and dg2 only)
+	const char *FB = dg2 ? "running LF's CPU DG2" : fv1 ? "running LF's CPU FV1"
+		: "FV2 has no CPU scheme";
 #ifdef METAL_ENABLED
 	// 8.3's own Metal FV1 runs on the Apple GPU unless a Danu device is named
 	if (fv1 && !getenv("DANU_SWE_BACKEND")) return false;
@@ -123,13 +130,13 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 	if (no_rain)
 	{
 		if (states.cuda == ON || getenv("DANU_SWE_BACKEND"))
-			printf("Danu %s: %s not on the Danu devices; running LF's CPU %s\n", SN, no_rain, SN);
+			printf("Danu %s: %s not on the Danu devices; %s\n", SN, no_rain, FB);
 		return false;
 	}
 	if (states.checkpoint == ON)
 	{
 		if (states.cuda == ON || getenv("DANU_SWE_BACKEND"))
-			printf("Danu %s: checkpointing is not on the Danu devices; running LF's CPU %s\n", SN, SN);
+			printf("Danu %s: checkpointing is not on the Danu devices; %s\n", SN, FB);
 		return false;
 	}
 	// options 8.3's CUDA solvers (and so the devices) do not implement: say so
@@ -150,7 +157,7 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 	Device *dev = pick_device(states, verbose, why);
 	if (!dev)
 	{
-		if (!why.empty()) printf("Danu %s: %s; running LF's CPU %s\n", SN, why.c_str(), SN);
+		if (!why.empty()) printf("Danu %s: %s; %s\n", SN, why.c_str(), FB);
 		return false;
 	}
 	printf("Danu %s on %s\n", SN, dev->name());
