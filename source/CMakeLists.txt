@@ -227,18 +227,23 @@ if (UNIX AND NOT APPLE)
 	target_link_libraries(lisflood-base INTERFACE ${NUMA_LIBRARIES})
 endif()
 
+# Danu: one NetCDF path on every platform (2026-12-17). Upstream's Windows
+# branch pointed at a vendored windep/netCDF4-64 tree and a "DLL's" folder;
+# this fork does not ship those bundles, so the branch only added include and
+# link paths that are not there and the build merely looked as if it supported
+# NetCDF on Windows. find_package(NetCDF) is now the single source of truth
+# everywhere: a Windows build (MSYS2/MinGW, as tests/windows_check.ps1 does it)
+# either finds a real NetCDF or is configured with _NETCDF 0, which builds
+# cleanly without NetCDF output and without the dynamic-rain input that needs it.
 if (_NETCDF)
-	if (WIN32)
-		target_include_directories(lisflood-base INTERFACE windep/netCDF4-64/include) # TODO: x64 only
-		target_link_directories(lisflood-base INTERFACE windep/netCDF4-64/lib) # TODO: x64 only
-		target_link_libraries(lisflood-base INTERFACE netcdf)
-		file(GLOB DLLS "DLL's/*.dll")
-		file(COPY ${DLLS} DESTINATION ${CMAKE_BINARY_DIR})
-	else()
-		find_package(NetCDF REQUIRED)
-		target_include_directories(lisflood-base INTERFACE ${NetCDF_INCLUDE_DIRS})
-		target_link_libraries(lisflood-base INTERFACE NetCDF::NetCDF)
+	find_package(NetCDF)
+	if (NOT NetCDF_FOUND)
+		message(FATAL_ERROR "NetCDF not found: install it (libnetcdf-dev on Ubuntu, "
+			"mingw-w64-x86_64-netcdf under MSYS2), or set _NETCDF 0 in the -D_CONFIG "
+			"file to build without NetCDF output and dynamic rain.")
 	endif()
+	target_include_directories(lisflood-base INTERFACE ${NetCDF_INCLUDE_DIRS})
+	target_link_libraries(lisflood-base INTERFACE NetCDF::NetCDF)
 	target_compile_definitions(lisflood-base INTERFACE _NETCDF=1)
 else()
 	target_compile_definitions(lisflood-base INTERFACE _NETCDF=0)
