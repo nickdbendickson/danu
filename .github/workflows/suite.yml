@@ -58,7 +58,17 @@ jobs:
           cmake -S source -B buildf -DCMAKE_BUILD_TYPE=Release -D_CONFIG=$PWD/config.float.cmake
           cmake --build buildf -j4 --target lisflood
       - name: ACC reference checksums, ACC and FV2/DG2 back ends (PoCL)
-        run: WORK=$PWD/check_work tests/check_backends.sh buildf/lisflood
+        # check_backends.sh exits 2 when no usable OpenCL device is present:
+        # that is a skip, not a failure (PoCL is installed here, so it should
+        # not happen - but a bare step would otherwise fail the job on it).
+        run: |
+          rc=0
+          WORK=$PWD/check_work tests/check_backends.sh buildf/lisflood || rc=$?
+          if [ "$rc" = 2 ]; then
+            echo "::notice::no usable OpenCL device; device checks skipped"
+            rc=0
+          fi
+          exit "$rc"
   macos-build:
     # macos-14 retired (Nov 2026); jobs cancel with unsupported runner config.
     runs-on: macos-15

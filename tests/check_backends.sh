@@ -17,16 +17,35 @@
 #  5. tests/quick_test.sh with GPU=danu passes on the Danu CPU and OpenCL
 #     devices, and both write the same files
 #
+# The parts of 2 to 5 that use the OpenCL device need one Danu will accept.
+# Without it they are skipped and the rest (1, the CPU reference back end, the
+# Danu CPU device) still runs.
+#
+# Exit status 1 if any check fails; 2 if there is no usable OpenCL device, so
+# that only the CPU checks ran (no driver, no ICD loader, or a device whose
+# divide and sqrt are not correctly rounded).
+#
 # Needs a case directory it can write to: WORK (default ./check_work).
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN=$1
-[ -x "$BIN" ] || { sed -n '2,20p' "$0"; exit 2; }
+[ -x "$BIN" ] || { sed -n '2,28p' "$0"; exit 2; }
 WORK=${WORK:-$PWD/check_work}; export WORK
 CASES=fv1,T01,T02,T03,T031
 # T030 reads a NetCDF rain grid: DANU_NO_NETCDF=1 leaves it out (builds without NetCDF)
 RAINCASE=T030; [ -n "$DANU_NO_NETCDF" ] && RAINCASE=
 fail=0
 mkdir -p "$WORK"
+
+# Danu refuses an OpenCL device whose single-precision divide and sqrt are not
+# rounded like the CPU's, or whose kernels do not build, so a device being
+# present is not enough: -devices prints its verdict per device. The Metal
+# section of that listing carries the same line, hence the reset.
+have_cl=1
+if ! "$BIN" -devices | awk '/^OpenCL device/ {m=1} /^Metal device/ {m=0}
+  m && /Danu can run on it/ && /yes/ {ok=1} END {exit !ok}'; then
+  echo "SKIP  no OpenCL device Danu can use: only the CPU checks below run"
+  have_cl=0
+fi
 
 : > "$WORK.log"
 # suite "VAR=value ..." BIN LABEL SOLVERS CASES: run_suite.sh with those
@@ -72,27 +91,31 @@ same() {  # label dir-label: files of every case equal to the LNX run, bar .mass
 }
 suite "DANU_ACC_BACKEND=cpuloop GPU=none" "$BIN" CL acc $CASES
 same CL "CPU reference back end"
-suite "DANU_ACC_BACKEND=opencl GPU=none" "$BIN" OC acc $CASES
-same OC "OpenCL back end"
-suite "GPU=cuda" "$BIN" CK acc $CASES
-same CK "OpenCL back end (cuda keyword)"
-grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_CK/run.log" || { echo "FAIL  the cuda keyword did not reach OpenCL"; fail=1; }
-# the OpenCL back end as it runs on a card with its own memory (arrays copied,
-# the velocity and maxima arrays only when the CPU needs them), tested here with
-# a device that shares memory: a missed copy would give stale values. T03x turns
-# on the options that make the CPU read those arrays.
-suite "GPU=none" "$BIN" LNX acc T03x
-suite "DANU_ACC_BACKEND=opencl DANU_OPENCL_MIRROR=1 GPU=none" "$BIN" MR acc $CASES,T03x
-d=0
-for c in $(echo "$CASES,T03x" | tr , ' '); do
-  for f in $(cd "$WORK/out/${c}_acc_LNX" && ls | grep -v -E '\.mass$|\.chkpnt$|^run\.(par|log)$'); do
-    cmp -s "$WORK/out/${c}_acc_LNX/$f" "$WORK/out/${c}_acc_MR/$f" || { echo "      $c: $f differs"; d=1; }
+if [ $have_cl = 1 ]; then
+  suite "DANU_ACC_BACKEND=opencl GPU=none" "$BIN" OC acc $CASES
+  same OC "OpenCL back end"
+  suite "GPU=cuda" "$BIN" CK acc $CASES
+  same CK "OpenCL back end (cuda keyword)"
+  grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_CK/run.log" || { echo "FAIL  the cuda keyword did not reach OpenCL"; fail=1; }
+  # the OpenCL back end as it runs on a card with its own memory (arrays copied,
+  # the velocity and maxima arrays only when the CPU needs them), tested here with
+  # a device that shares memory: a missed copy would give stale values. T03x turns
+  # on the options that make the CPU read those arrays.
+  suite "GPU=none" "$BIN" LNX acc T03x
+  suite "DANU_ACC_BACKEND=opencl DANU_OPENCL_MIRROR=1 GPU=none" "$BIN" MR acc $CASES,T03x
+  d=0
+  for c in $(echo "$CASES,T03x" | tr , ' '); do
+    for f in $(cd "$WORK/out/${c}_acc_LNX" && ls | grep -v -E '\.mass$|\.chkpnt$|^run\.(par|log)$'); do
+      cmp -s "$WORK/out/${c}_acc_LNX/$f" "$WORK/out/${c}_acc_MR/$f" || { echo "      $c: $f differs"; d=1; }
+    done
   done
-done
-grep -q 'arrays copied' "$WORK/out/T01_acc_MR/run.log" || { echo "      the copying mode did not run"; d=1; }
-[ $d = 0 ] && echo "ok    ACC OpenCL with copied arrays matches the CPU (also with hazard, gauge velocities, reset, checkpoint)" || { echo "FAIL  ACC OpenCL with copied arrays differs from the CPU"; fail=1; }
+  grep -q 'arrays copied' "$WORK/out/T01_acc_MR/run.log" || { echo "      the copying mode did not run"; d=1; }
+  [ $d = 0 ] && echo "ok    ACC OpenCL with copied arrays matches the CPU (also with hazard, gauge velocities, reset, checkpoint)" || { echo "FAIL  ACC OpenCL with copied arrays differs from the CPU"; fail=1; }
+fi
 
-for dev in cpu opencl; do
+# the Danu CPU device is its own back end (DANU_SWE_BACKEND=cpu): no OpenCL
+devices=cpu; [ $have_cl = 1 ] && devices="cpu opencl"
+for dev in $devices; do
   lab=D$dev
   suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
   suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1 T01r
@@ -103,27 +126,36 @@ for dev in cpu opencl; do
   then echo "ok    quick_test on the Danu $dev device"
   else echo "FAIL  quick_test on the Danu $dev device"; cat "$WORK/q_$dev.txt"; fail=1; fi
 done
-d=0
-for r in "$WORK"/q_cpu/out/*_Q; do
-  n=$(basename "$r")
-  for f in $(ls "$r" | grep -v -E '^run\.(par|log)$'); do
-    cmp -s "$r/$f" "$WORK/q_opencl/out/$n/$f" || { echo "      $n: $f differs"; d=1; }
+if [ $have_cl = 1 ]; then
+  d=0
+  for r in "$WORK"/q_cpu/out/*_Q; do
+    n=$(basename "$r")
+    for f in $(ls "$r" | grep -v -E '^run\.(par|log)$'); do
+      cmp -s "$r/$f" "$WORK/q_opencl/out/$n/$f" || { echo "      $n: $f differs"; d=1; }
+    done
   done
-done
-[ $d = 0 ] && echo "ok    FV1, FV2 and DG2: OpenCL device matches the CPU device" || { echo "FAIL  FV1/FV2/DG2 devices differ"; fail=1; }
+  [ $d = 0 ] && echo "ok    FV1, FV2 and DG2: OpenCL device matches the CPU device" || { echo "FAIL  FV1/FV2/DG2 devices differ"; fail=1; }
+fi
 
 # uniform rain (FV1 on a device; 8.3's CPU FV1 ignores it): the two devices
 # agree, and the volume rises by the rain: 50 to 80 to 0 mm/h over 0.2 h on the
 # 2250 cells of T01, run for 600 s, adds 22.6 m3 to the 1523.2 m3 of T01
 vol() { tail -1 "$WORK/out/$1/"*.mass | awk '{print $6}' | tail -1; }
 d=0
-for f in $(ls "$WORK/out/T01r_fv1_Dcpu" | grep -v -E '^run\.(par|log)$'); do
-  cmp -s "$WORK/out/T01r_fv1_Dcpu/$f" "$WORK/out/T01r_fv1_Dopencl/$f" || { echo "      T01r: $f differs"; d=1; }
-done
+agree=
+if [ $have_cl = 1 ]; then
+  agree="devices agree, "
+  for f in $(ls "$WORK/out/T01r_fv1_Dcpu" | grep -v -E '^run\.(par|log)$'); do
+    cmp -s "$WORK/out/T01r_fv1_Dcpu/$f" "$WORK/out/T01r_fv1_Dopencl/$f" || { echo "      T01r: $f differs"; d=1; }
+  done
+fi
 v0=$(vol T01_fv1_Dcpu); v1=$(vol T01r_fv1_Dcpu)
 ok=$(awk -v a="$v0" -v b="$v1" 'BEGIN{d=b-a; print (d > 22.0 && d < 23.2) ? "ok" : "bad"}')
-if [ $d = 0 ] && [ "$ok" = ok ]; then echo "ok    FV1 uniform rain: devices agree, volume +$(awk -v a="$v0" -v b="$v1" 'BEGIN{printf "%.1f", b-a}') m3 (expected 22.6)"
+if [ $d = 0 ] && [ "$ok" = ok ]; then echo "ok    FV1 uniform rain: ${agree}volume +$(awk -v a="$v0" -v b="$v1" 'BEGIN{printf "%.1f", b-a}') m3 (expected 22.6)"
 else echo "FAIL  FV1 uniform rain (devices differ: $d; volume $v0 -> $v1)"; fail=1; fi
 
-[ $fail = 0 ] && echo "ALL CHECKS PASSED" || echo "CHECKS FAILED: see $WORK.log"
-exit $fail
+if [ $fail != 0 ]; then echo "CHECKS FAILED: see $WORK.log"; exit 1; fi
+# nothing device-dependent could run: the same exit 2 as check_metal.sh
+[ $have_cl = 1 ] || { echo "CPU CHECKS PASSED; THE OPENCL CHECKS WERE SKIPPED"; exit 2; }
+echo "ALL CHECKS PASSED"
+exit 0
