@@ -826,6 +826,18 @@ int main(int argc, char *argv[])
 		dg2::solve(Fnameptr, &Fps, Statesptr, Parptr, Solverptr, BCptr,
 				Stageptr, Arrptr, verbosemode);
 	}
+	else if (Statesptr->fv2 == ON)
+	{
+		// Danu: there is no CPU FV2 in the tree (source/swe/ holds fv1 and dg2
+		// only), so an FV2 run that got this far has no solver. Stop rather than
+		// fall through to IterateQ, which would quietly run the storage-cell
+		// solver with FV2's settings and write plausible output.
+		fprintf(stderr, "fv2 has no CPU scheme (source/swe/ holds fv1 and dg2 only): nothing ran.\n"
+				"Run FV2 on a Danu device: the cuda keyword, or DANU_SWE_BACKEND=cpu for the\n"
+				"shared FV2 kernels on Danu's CPU device. Any Danu FV2 message above says why\n"
+				"the device declined.\n");
+		return -1;
+	}
 	else
 	{
 		IterateQ(Fnameptr, &Fps, Statesptr, Parptr, Solverptr, BCptr, Stageptr, CSTypePtr, Arrptr, SGCptr, RiversIndexVecPtr, RiversIndexPtr, ChannelSegmentsVecPtr, verbosemode);

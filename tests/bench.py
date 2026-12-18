@@ -38,6 +38,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def env_for(solver, backend):
     e = {}
     gpu = "none"
+    if backend == "cpu" and solver == "fv2":
+        sys.exit("fv2 has no CPU scheme; use fv2:devcpu (Danu's CPU device) or a GPU backend")
     if backend == "cpu":
         pass
     elif backend == "devcpu":

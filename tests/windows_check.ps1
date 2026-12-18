@@ -58,7 +58,15 @@ echo '== devices'
 ./build/lisflood -devices
 echo '== check_backends.sh'
 DANU_NO_NETCDF=1 WORK="`$PWD/check_work" tests/check_backends.sh build/lisflood
-echo "check_backends exit status: `$?"
+rc=`$?
+# 2 means there is no OpenCL device Danu can use (the driver's OpenCL runtime is
+# missing, or the device's divide and sqrt are not CPU-exact): the device checks
+# could not run, which is neither a pass nor a failure
+case `$rc in
+0) echo 'check_backends: PASSED (exit status 0)';;
+2) echo 'check_backends: SKIPPED (exit status 2: no OpenCL device Danu can use)';;
+*) echo "check_backends: FAILED (exit status `$rc)";;
+esac
 if [ -z "${env:SKIP_BENCH}" ]; then
   echo '== benchmark'
   python3 tests/bench.py build/lisflood --cases T01,T05 --configs fv1:cpu,fv1:opencl,fv2:devcpu,fv2:opencl,dg2:cpu,dg2:opencl,acc:cpu,acc:opencl --repeat 2 --work "`$PWD/bench_work" --md bench.md

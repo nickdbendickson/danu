@@ -72,7 +72,11 @@ same kernel order, same `.mass`, stage, snapshot and `.max` output.
   devices and what Danu can do on each.
 - `DANU_SWE_BACKEND=cpu|opencl|metal` picks a device without the `cuda`
   keyword; `cpu` runs the same kernels in OpenMP loops.
-- Without either, FV1, FV2 and DG2 run on 8.3's own CPU solvers (see Known issues).
+- Without either, FV1 and DG2 run on 8.3's own CPU solvers (see Known issues).
+  FV2 has none: `source/swe/` holds `fv1` and `dg2` only, so `fv2` with no device
+  stops with a message instead of silently running the storage-cell solver, which
+  is what 8.3 (and Danu up to v0.1.1) did. Use a device for FV2:
+  `DANU_SWE_BACKEND=cpu` runs the shared FV2 kernels on the CPU.
 - Rain: a NetCDF rain grid (`dynamicrainfile`) on FV1, FV2 and DG2, and a uniform
   `rainfall` time series on FV1, as in 8.3's CUDA solvers (a build without
   NetCDF falls back to the CPU solver). Not on these devices: distributed rain
