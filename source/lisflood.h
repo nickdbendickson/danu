@@ -1004,9 +1004,9 @@ void write_ascfile(const char *root, int SaveNumber, const char *extension, NUME
 void write_ascfileDScaled(const char* root, int SaveNumber, const char* extension, NUMERIC_TYPE* data, NUMERIC_TYPE* dem, int outflag, States* Statesptr, Pars* Parptr, NUMERIC_TYPE depth_thresh, const char* format_specifier);
 void write_binrasterfile(const char *root, int SaveNumber, const char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *dem, int outflag, States *, Pars *); // general purpose binary write routine
 void write_binrasterfile(const char *root, int SaveNumber, const char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *dem, int outflag, States *, Pars *, NUMERIC_TYPE depth_thresh); // general purpose binary write routine
-void write_ascfile_SGCf(char *root, int SaveNumber, char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *SGC_BankFullHeight_grid, States *, Pars *); // specific routine for SGC floodplain depth export ascii
-void write_binrasterfile_SGCf(char *root, int SaveNumber, char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *SGC_BankFullHeight_grid, States *, Pars *); // specific routine for SGC floodplain depth export binary
-void write_profile(char *root, int SaveNumber, char *extension, States *Statesptr, ChannelSegmentType *ChannelSegments, Arrays *Arrptr, Pars *Parptr, vector<int> *, int *RiversIndexPtr); // write river channel profiles 
+void write_ascfile_SGCf(const char *root, int SaveNumber, const char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *SGC_BankFullHeight_grid, States *, Pars *); // specific routine for SGC floodplain depth export ascii
+void write_binrasterfile_SGCf(const char *root, int SaveNumber, const char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *SGC_BankFullHeight_grid, States *, Pars *); // specific routine for SGC floodplain depth export binary
+void write_profile(const char *root, int SaveNumber, const char *extension, States *Statesptr, ChannelSegmentType *ChannelSegments, Arrays *Arrptr, Pars *Parptr, vector<int> *, int *RiversIndexPtr); // write river channel profiles
 void debugfileoutput(Fnames *, States *, Pars *, Arrays *); // Debug option file output (currently the modified DEM and the channel and trib masks
 void printversion(int verbose); // output program version header
 int fexist(char *filename); // check if file exists
