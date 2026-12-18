@@ -314,7 +314,7 @@ Pars *Parptr - pointer to Parameters structure
 
 //-----------------------------------------------------------------------------
 // PROFILE FILE WRITE ROUTINE
-void write_profile(char *root, int SaveNumber, char *extension, States *Statesptr,ChannelSegmentType *ChannelSegments, Arrays *Arrptr,Pars *Parptr, vector<int> *RiversIndexVecPtr, int *RiversIndexPtr) // CCS
+void write_profile(const char *root, int SaveNumber, const char *extension, States *Statesptr,ChannelSegmentType *ChannelSegments, Arrays *Arrptr,Pars *Parptr, vector<int> *RiversIndexVecPtr, int *RiversIndexPtr) // CCS
 /*
 Purpose: writes profile data to a file
 Parameters:
@@ -658,7 +658,7 @@ Pars *Parptr - pointer to Parameters structure
   return;
 }
 // WRITE SGC FLOODPLAIN DEPTHS e.g it takes out the channel depths
-void write_ascfile_SGCf(char *root, int SaveNumber, char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *SGCbfH, States *Statesptr,Pars *Parptr)
+void write_ascfile_SGCf(const char *root, int SaveNumber, const char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *SGCbfH, States *Statesptr,Pars *Parptr)
 /*
 Purpose: writes data to a standard ascii file format
 Parameters:
@@ -731,7 +731,7 @@ Pars *Parptr - pointer to Parameters structure
   return;
 }
 // WRITE FLOODPLAIN DEPTHS FOR SGC MODEL
-void write_binrasterfile_SGCf(char *root, int SaveNumber, char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *SGCbfH, States *Statesptr,Pars *Parptr)
+void write_binrasterfile_SGCf(const char *root, int SaveNumber, const char *extension, NUMERIC_TYPE *data, NUMERIC_TYPE *SGCbfH, States *Statesptr,Pars *Parptr)
 /*
 Purpose: writes data that would be in an ascii raster to a binary file format
 Parameters:
