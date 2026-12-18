@@ -17,7 +17,9 @@ T03     dg2     20
 T031    fv1     5
 # 8.3's CPU DG2 takes 402 steps on T031 where CUDA (and the Danu devices) take
 # 219: the CPU solver is the one that differs (FORK.md, Known issues)
-T031    dg2     2600
+# measured 2600 on x86-64 Linux/glibc; 2601 on Windows/MinGW (Intel Arc and the
+# Danu CPU device alike), pow/cbrt rounding differently: leave room for it
+T031    dg2     2700
 # the rain grid case: 4 steps, 15-19 mm of water
 T030    fv1     1
 T030    dg2     3
