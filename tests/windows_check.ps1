@@ -44,7 +44,7 @@ cd '$HereU' || exit 1
 echo '== packages'
 pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja \
   mingw-w64-x86_64-libgomp mingw-w64-x86_64-opencl-headers mingw-w64-x86_64-opencl-icd \
-  mingw-w64-x86_64-python tar gzip unzip 2>&1 | tail -3
+  mingw-w64-x86_64-python diffutils tar gzip unzip 2>&1 | tail -3
 echo '== source: $Repo ($Branch)'
 mkdir -p '$Work' && cd '$Work' || exit 1
 curl -fsL -o src.tgz 'https://github.com/$Repo/archive/refs/heads/$Branch.tar.gz' || { echo 'branch not found: main'; curl -fsL -o src.tgz 'https://github.com/$Repo/archive/refs/heads/main.tar.gz'; }
