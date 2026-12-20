@@ -126,19 +126,36 @@ def main(argv):
                 continue
             out = os.path.join(work, "out", "%s_%s_%s" % (case, solver, label))
             data = os.path.join(work, "data", case)
-            steps = int(res[-1].split("steps=")[1])
+            # run_suite.sh prints steps=- when the run left no .mass file
+            steps_tok = res[-1].split("steps=")[1].strip()
+            if not steps_tok.isdigit():
+                row = "| %s | | %s | %s | failed (no .mass, steps=%s) | | | |" % (case, solver, backend, steps_tok)
+                print(row, flush=True)
+                lines.append(row)
+                continue
+            steps = int(steps_tok)
             times = []
             timed_out = False
+            crashed = None
             for _ in range(repeat):
                 t0 = time.perf_counter()
                 try:
-                    subprocess.run([binary, "-v", "-dirroot", out, os.path.join(out, "run.par")],
-                                   cwd=data, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                   timeout=timeout)
+                    r2 = subprocess.run([binary, "-v", "-dirroot", out, os.path.join(out, "run.par")],
+                                        cwd=data, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        timeout=timeout)
                 except subprocess.TimeoutExpired:
                     timed_out = True
                     break
+                # a rerun that stopped early is not a time: it would be the fastest
+                if r2.returncode != 0:
+                    crashed = r2.returncode
+                    break
                 times.append(time.perf_counter() - t0)
+            if crashed is not None:
+                row = "| %s | | %s | %s | failed (rerun exit %d) | | | |" % (case, solver, backend, crashed)
+                print(row, flush=True)
+                lines.append(row)
+                continue
             if timed_out or not times:
                 row = "| %s | | %s | %s | timeout (> %d s) | | | |" % (case, solver, backend, int(timeout))
                 print(row, flush=True)
