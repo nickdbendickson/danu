@@ -434,11 +434,18 @@ bool danu_swe_run(int scheme, Fnames &filenames, States &states, Pars &pars, Sol
 	if (states.save_stages == ON)
 	{
 		lis::Sample::initialise(sample_points, filenames.stagefilename, geometry, pitch, offset, verbose);
+		// One row per mass interval, written as soon as it is sampled, as 8.3's
+		// CUDA Sampler does (DEFAULT_SAMPLE_BUFFER_SIZE = 1 in cuda_sample.cuh;
+		// the CPU solver also flushes the .stage file at every interval). The
+		// buffer used to hold `count` rows, so a stage file declaring 0 points
+		// got a 1-element time buffer that the flush test (idx == size == 0)
+		// never emptied, and every mass interval after the first wrote past it
+		// (Danu 2026-12-20, #52).
 		const int cnt = sample_points.count;
-		sample_buf.size = cnt;
-		sample_buf.time = (R *)calloc(cnt > 0 ? cnt : 1, F);
-		sample_buf.H = (R *)calloc(cnt*cnt > 0 ? cnt*cnt : 1, F);
-		sample_buf.speed = (R *)calloc(cnt*cnt > 0 ? cnt*cnt : 1, F);
+		sample_buf.size = 1;
+		sample_buf.time = (R *)calloc(1, F);
+		sample_buf.H = (R *)calloc(cnt > 0 ? cnt : 1, F);
+		sample_buf.speed = (R *)calloc(cnt > 0 ? cnt : 1, F);
 		sampling = true;
 		stage_file.open(filenames.resrootname, states.checkpoint, solver.t);
 		stage_file.write_header(DEM.data(), filenames.stagefilename, states.checkpoint, solver.t);
