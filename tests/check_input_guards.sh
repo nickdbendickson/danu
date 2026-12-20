@@ -60,5 +60,41 @@ run routing
 if [ "$rc" -eq 0 ] && grep -q "Routing disabled" "$work/out.txt"; then ok "routing without acceleration/subgrid is disabled, and says so, without -v"
 else bad "routing without acceleration/subgrid is disabled, and says so, without -v (rc=$rc)"; fi
 
+# --- 2. ReadCheckpoint (chkpnt.cpp) rejects a cut or mismatched file (#43) ---
+# a checkpointed run leaves its final state in <out>/humps_cp.chkpnt; the same
+# deck run again in that directory restarts from it (and ends at once)
+deck chk "checkpoint 0.001"
+run chk
+chk=$work/out/chk/humps_cp.chkpnt
+if [ "$rc" -eq 0 ] && [ -s "$chk" ]; then ok "a checkpointed run writes its checkpoint file"
+else bad "a checkpointed run writes its checkpoint file (rc=$rc)"; fi
+# rerun: run() would wipe the output directory, so start lisflood directly
+rerun() { (cd "$work/case" && "$exe" -dirroot "$work/out/chk" "$work/chk.par") > "$work/out.txt" 2>&1; rc=$?; }
+cp "$chk" "$work/chk.good"
+rerun
+if [ "$rc" -eq 0 ] && grep -q "Checkpoint restart" "$work/out/chk/humps_cp.mass"; then ok "an intact checkpoint restarts the run"
+else bad "an intact checkpoint restarts the run (rc=$rc)"; fi
+# cut in the middle of the H array: version, domain size and the solver scalars still read fine
+size=$(wc -c < "$work/chk.good")
+head -c $((size / 2)) "$work/chk.good" > "$chk"
+rerun; expect_abort "a truncated checkpoint is rejected" "checkpoint file .* is truncated or does not match this run"
+# cut inside the last field
+head -c $((size - 2)) "$work/chk.good" > "$chk"
+rerun; expect_abort "a checkpoint short of its last field is rejected" "checkpoint file .* is truncated or does not match this run"
+# a file longer than this run's layout: the fields were written by a run with other options
+{ cat "$work/chk.good"; printf '\0\0\0\0'; } > "$chk"
+rerun; expect_abort "a checkpoint with bytes left over is rejected" "checkpoint file .* is longer than this run's checkpoint layout"
+# a domain of another size (xsz, ysz are the 2 ints after the version words and 9 scalars):
+# patch xsz to 76 in place with python, which has no endianness or long-size guesswork to do
+cp "$work/chk.good" "$chk"
+python3 -I - "$chk" <<'PY'
+import sys, struct
+p = sys.argv[1]; b = bytearray(open(p, 'rb').read())
+# find the (xsz, ysz) = (75, 30) int pair that precedes the arrays
+needle = struct.pack('<ii', 75, 30); i = b.find(needle); assert i > 0, "domain size not found"
+b[i:i+4] = struct.pack('<i', 76); open(p, 'wb').write(b)
+PY
+rerun; expect_abort "a checkpoint of another domain size is rejected, exit non-zero" "checkpoint file .* holds a 76 x 30 domain"
+
 if [ $fail -eq 0 ]; then echo "INPUT GUARD CHECKS PASSED"; else echo "INPUT GUARD CHECKS FAILED"; fi
 exit $fail
