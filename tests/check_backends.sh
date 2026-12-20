@@ -19,8 +19,9 @@
 #  6. stage sampling on the devices: a stage file with 5 points (one off the
 #     grid) and one declaring no points write the rows the CPU solver writes
 #     (check_stage.py), FV1 and FV2
+#  7. DANU_OPENCL_DEVICE naming no device is refused, and no other device runs
 #
-# The parts of 2 to 6 that use the OpenCL device need one Danu will accept.
+# The parts of 2 to 7 that use the OpenCL device need one Danu will accept.
 # Without it they are skipped and the rest (1, the CPU reference back end, the
 # Danu CPU device) still runs.
 #
@@ -116,6 +117,19 @@ if [ $have_cl = 1 ]; then
   done
   grep -q 'arrays copied' "$WORK/out/T01_acc_MR/run.log" || { echo "      the copying mode did not run"; d=1; }
   [ $d = 0 ] && echo "ok    ACC OpenCL with copied arrays matches the CPU (also with hazard, gauge velocities, reset, checkpoint)" || { echo "FAIL  ACC OpenCL with copied arrays differs from the CPU"; fail=1; }
+  # DANU_OPENCL_DEVICE naming no device (#49): the back ends say so and decline,
+  # and no other device runs: ACC drops to the CPU solver, FV1 to LF's CPU FV1.
+  # Before, the value was replaced by the default device with only a notice.
+  suite "DANU_ACC_BACKEND=opencl DANU_OPENCL_DEVICE=999 GPU=none" "$BIN" BD acc T01
+  suite "DANU_SWE_BACKEND=opencl DANU_OPENCL_DEVICE=999 GPU=cuda" "$BIN" BD fv1 T01
+  d=0
+  grep -q 'DANU_OPENCL_DEVICE="999" is not a device index' "$WORK/out/T01_acc_BD/run.log" || { echo "      ACC: no message that 999 names no device"; d=1; }
+  grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_BD/run.log" && { echo "      ACC ran on an OpenCL device anyway"; d=1; }
+  grep -q 'DANU_OPENCL_DEVICE="999" is not a device index' "$WORK/out/T01_fv1_BD/run.log" || { echo "      FV1: no message that 999 names no device"; d=1; }
+  grep -q 'Danu FV1 on OpenCL' "$WORK/out/T01_fv1_BD/run.log" && { echo "      FV1 ran on an OpenCL device anyway"; d=1; }
+  # and -devices names the device the back ends take by default
+  "$BIN" -devices | grep -q '^Without DANU_OPENCL_DEVICE, Danu runs on device [0-9]' || { echo "      -devices does not name the default device"; d=1; }
+  [ $d = 0 ] && echo "ok    DANU_OPENCL_DEVICE=999 is refused and no other device runs; -devices names the default" || { echo "FAIL  DANU_OPENCL_DEVICE=999 was not refused"; fail=1; }
 fi
 
 # the Danu CPU device is its own back end (DANU_SWE_BACKEND=cpu): no OpenCL
