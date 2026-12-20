@@ -6,6 +6,30 @@
 #include "cuda_unifiedallocator.cuh"
 #include "io.h"
 #include "../VersionHistory.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+// Danu (2026-12-20): every read of the checkpoint is checked, as in chkpnt.cpp.
+// A file cut short by a kill during write_checkpoint passed the version and
+// domain checks and was loaded partially: the arrays past the cut kept their
+// start values and the run resumed at the stored time with exit status 0.
+// Now a short read, an empty file or another domain size stop the run with
+// a message and a non-zero exit status.
+static void checkpoint_abort(const char *filename, const char *why)
+{
+	fprintf(stderr, "ERROR: checkpoint file %s %s. Aborting.\n", filename, why);
+	printf("ERROR: checkpoint file %s %s. Aborting.\n", filename, why);
+	exit(-1);
+}
+
+static void checkpoint_read(FILE *fp, const char *filename, void *dst, size_t size, size_t count, const char *field)
+{
+	if (fread(dst, size, count, fp) == count) return;
+	char why[256];
+	snprintf(why, sizeof why, "is truncated or does not match this run (short read of %s)", field);
+	checkpoint_abort(filename, why);
+}
+
 //#include "cuda_stats.cuh"
 //#include "acc/cuda_acc_flow.cuh"
 
@@ -167,12 +191,13 @@ void lis::cuda::Simulation::read_checkpoint
 
 	int xchk, ychk;
 	FILE* check_fp;
+	const char* openname = filenames.checkpointfilename; // the file that was opened, for messages
 //	ChannelSegmentType* csp;  //local pointer to channel segment
 //	int chseg;	// channel segment loop counter
 	int checkv;
 	int version, LFv;
 
-	NUMERIC_TYPE* dummy;
+	NUMERIC_TYPE dummy; // fields this solver does not restore
 
 	LFv = (int(LF_VersionMajor) * 100) + (int(LF_VersionMinor) * 10) + int(LF_VersionInc);
 
@@ -198,6 +223,7 @@ void lis::cuda::Simulation::read_checkpoint
 			{
 				// message so user knows alternative file opened ok
 				if (verbose == ON) printf("\nAlternative checkpoint file opened: %s", filenames.loadCheckpointFilename);
+				openname = filenames.loadCheckpointFilename;
 			}
 		}
 	}
@@ -232,56 +258,51 @@ void lis::cuda::Simulation::read_checkpoint
 		if (verbose == ON) printf("\nReading checkpoint file\n");
 
 		// read checkpointing file version - for future compatibility
-		fread(&checkv, sizeof(int), 1, check_fp);
-		if (feof(check_fp)) {
-			if (verbose == ON) printf("\nUnable to read from checkpoint file (%s) zero size: Starting from scratch\n", filenames.checkpointfilename);
-		}
-		else if (checkv != int(LF_CheckVersion)) {
-			if (verbose == ON) printf("\nFile checkpoint version differs from current version: Starting from scratch\n");
+		if (fread(&checkv, sizeof(int), 1, check_fp) != 1) checkpoint_abort(openname, "is empty or cut short before its version word (the run that wrote it was interrupted inside write_checkpoint)");
+		if (checkv != int(LF_CheckVersion)) {
+			// a file of another checkpoint format: still a fresh start, but now said without -v
+			printf("\nWARNING: checkpoint file %s has format version %i, this build writes %i: Starting from scratch\n", openname, checkv, int(LF_CheckVersion));
 		}
 		else {
 			// file exists and is not of zero length so go ahead and read data
 
 			// check LISFLOOD-FP version
-			fread(&version, sizeof(int), 1, check_fp);
+			checkpoint_read(check_fp, openname, &version, sizeof(int), 1, "version");
 			if (version != LFv) {
 				if (verbose == ON) printf("\nWARNING: LISFLOOD-FP version differs from current version\n");
 			}
-			fread(&solver.itrn_time, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&solver.t, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&solver.itCount, sizeof(long), 1, check_fp);
+			checkpoint_read(check_fp, openname, &solver.itrn_time, sizeof(NUMERIC_TYPE), 1, "solver.itrn_time");
+			checkpoint_read(check_fp, openname, &solver.t, sizeof(NUMERIC_TYPE), 1, "solver.t");
+			checkpoint_read(check_fp, openname, &solver.itCount, sizeof(long), 1, "solver.itCount");
 
-			fread(&pars.MassTotal, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&solver.InitTstep, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&solver.MinTstep, sizeof(NUMERIC_TYPE), 1, check_fp);
+			checkpoint_read(check_fp, openname, &pars.MassTotal, sizeof(NUMERIC_TYPE), 1, "pars.MassTotal");
+			checkpoint_read(check_fp, openname, &solver.InitTstep, sizeof(NUMERIC_TYPE), 1, "solver.InitTstep");
+			checkpoint_read(check_fp, openname, &solver.MinTstep, sizeof(NUMERIC_TYPE), 1, "solver.MinTstep");
 
-			fread(&states.single_op, sizeof(int), 1, check_fp);
-			fread(&pars.op_multiswitch, sizeof(int), pars.op_multinum, check_fp);
-			fread(&pars.SaveNo, sizeof(int), 1, check_fp);
-			fread(&pars.SaveTotal, sizeof(NUMERIC_TYPE), 1, check_fp);
+			checkpoint_read(check_fp, openname, &states.single_op, sizeof(int), 1, "states.single_op");
+			checkpoint_read(check_fp, openname, pars.op_multiswitch, sizeof(int), pars.op_multinum, "pars.op_multiswitch");
+			checkpoint_read(check_fp, openname, &pars.SaveNo, sizeof(int), 1, "pars.SaveNo");
+			checkpoint_read(check_fp, openname, &pars.SaveTotal, sizeof(NUMERIC_TYPE), 1, "pars.SaveTotal");
 
 			//Check domain dimensions are as expected to prevent memory overflows/other odd errors
-			fread(&xchk, sizeof(int), 1, check_fp);
-			fread(&ychk, sizeof(int), 1, check_fp);
+			checkpoint_read(check_fp, openname, &xchk, sizeof(int), 1, "xchk");
+			checkpoint_read(check_fp, openname, &ychk, sizeof(int), 1, "ychk");
 			if (xchk != pars.xsz || ychk != pars.ysz)
 			{
-				if (verbose == ON)
-				{
-					printf("\nxchk %i and xsz %i\n", xchk, pars.xsz);
-					printf("ychk %i and ysz %i\n", ychk, pars.ysz);
-					printf("Domain dimensions do not match those in the checkpoint file!\n");
-				}
-				exit(0);
+				// Danu: said so and exited 0 only with -v; now a non-zero abort either way
+				char why[160];
+				snprintf(why, sizeof why, "holds a %i x %i domain, this run has %i x %i", xchk, ychk, pars.xsz, pars.ysz);
+				checkpoint_abort(openname, why);
 			}
 
 			//Malloc dependent variables - see LoadDEM
-			fread(H, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, check_fp);
-			fread(Qx, sizeof(NUMERIC_TYPE), (pars.xsz + 1) * (pars.ysz + 1), check_fp);
-			fread(Qy, sizeof(NUMERIC_TYPE), (pars.xsz + 1) * (pars.ysz + 1), check_fp);
-			fread(maxH, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, check_fp);
-			fread(maxHtm, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, check_fp);
-			fread(initHtm, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, check_fp);
-			if (checkv > 1) fread(totalHtm, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, check_fp);
+			checkpoint_read(check_fp, openname, H, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, "H");
+			checkpoint_read(check_fp, openname, Qx, sizeof(NUMERIC_TYPE), (pars.xsz + 1) * (pars.ysz + 1), "Qx");
+			checkpoint_read(check_fp, openname, Qy, sizeof(NUMERIC_TYPE), (pars.xsz + 1) * (pars.ysz + 1), "Qy");
+			checkpoint_read(check_fp, openname, maxH, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, "maxH");
+			checkpoint_read(check_fp, openname, maxHtm, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, "maxHtm");
+			checkpoint_read(check_fp, openname, initHtm, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, "initHtm");
+			if (checkv > 1) checkpoint_read(check_fp, openname, totalHtm, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, "totalHtm");
 
 			//fread(&ChannelSegments->N_Channel_Segments,sizeof(int),1,check_fp);
 			//fread(ChannelSegments,sizeof(ChannelSegmentType),ChannelSegments->N_Channel_Segments,check_fp);
@@ -289,30 +310,30 @@ void lis::cuda::Simulation::read_checkpoint
 //			fread(ChanMask, sizeof(int), pars.xsz * pars.ysz, check_fp);
 //			fread(Arrptr->SegMask, sizeof(int), Parptr->xsz * Parptr->ysz, check_fp);
 
-			fread(&dummy, sizeof(NUMERIC_TYPE), 1, check_fp);
+			checkpoint_read(check_fp, openname, &dummy, sizeof(NUMERIC_TYPE), 1, "Stats_Entry.mass.in (not restored)");
 //			fread(&Stats_Entry.mass.out, sizeof(NUMERIC_TYPE), 1, check_fp);
- 			fread(&dummy, sizeof(NUMERIC_TYPE), 1, check_fp);
+ 			checkpoint_read(check_fp, openname, &dummy, sizeof(NUMERIC_TYPE), 1, "Stats_Entry.mass.out (not restored)");
 //			fread(&Stats_Entry., sizeof(NUMERIC_TYPE), 1, check_fp); // QChanOut -> channel flow routine: no need
 //			fread(&Stats_Entry., sizeof(NUMERIC_TYPE), 1, check_fp); // Hds -> Water depth at the downstream exit of the model domain in meters
 //			fread(&Stats_Entry., sizeof(NUMERIC_TYPE), 1, check_fp);
 //			fread(&Stats_Entry., sizeof(NUMERIC_TYPE), 1, check_fp);
 
-			fread(&pars.dx, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&pars.dy, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&pars.dA, sizeof(NUMERIC_TYPE), 1, check_fp);
+			checkpoint_read(check_fp, openname, &pars.dx, sizeof(NUMERIC_TYPE), 1, "pars.dx");
+			checkpoint_read(check_fp, openname, &pars.dy, sizeof(NUMERIC_TYPE), 1, "pars.dy");
+			checkpoint_read(check_fp, openname, &pars.dA, sizeof(NUMERIC_TYPE), 1, "pars.dA");
 
-			fread(&pars.tlx, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&pars.tly, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&pars.blx, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&pars.bly, sizeof(NUMERIC_TYPE), 1, check_fp);
+			checkpoint_read(check_fp, openname, &pars.tlx, sizeof(NUMERIC_TYPE), 1, "pars.tlx");
+			checkpoint_read(check_fp, openname, &pars.tly, sizeof(NUMERIC_TYPE), 1, "pars.tly");
+			checkpoint_read(check_fp, openname, &pars.blx, sizeof(NUMERIC_TYPE), 1, "pars.blx");
+			checkpoint_read(check_fp, openname, &pars.bly, sizeof(NUMERIC_TYPE), 1, "pars.bly");
 
 //			fread(&Stats_Entry.area, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&dummy, sizeof(NUMERIC_TYPE), 1, check_fp);
+			checkpoint_read(check_fp, openname, &dummy, sizeof(NUMERIC_TYPE), 1, "Stats_Entry.area (not restored)");
 //			fread(&Stats_Entry.volume, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&Stats_Collector.previous_volume, sizeof(NUMERIC_TYPE), 1, check_fp);
+			checkpoint_read(check_fp, openname, &Stats_Collector.previous_volume, sizeof(NUMERIC_TYPE), 1, "Stats_Collector.previous_volume");
 
 //			fread(&Stats_Entry.discharge_error, sizeof(NUMERIC_TYPE), 1, check_fp);
-			fread(&dummy, sizeof(NUMERIC_TYPE), 1, check_fp);
+			checkpoint_read(check_fp, openname, &dummy, sizeof(NUMERIC_TYPE), 1, "Stats_Entry.discharge_error (not restored)");
 
 //			if (checkv > 2) {
 //				fread(dummy, sizeof(NUMERIC_TYPE), 1, check_fp);
