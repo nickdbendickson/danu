@@ -96,6 +96,14 @@ gauge velocities, hazard, checkpoints, regular output). That is 5 of 13 arrays
 each way; `check_backends.sh` runs the copying mode against the CPU, with hazard,
 gauge velocities, a reset and a checkpoint switched on.
 
+A device error once the run is under way (a driver reset, `CL_OUT_OF_RESOURCES`)
+stops the run: "Danu: OpenCL ACC: <call> failed (<code>); results are not
+reliable; stopping", exit status 1, like the FV1/FV2/DG2 device. Setting up the
+back end is different: a failure there only makes it unusable and the CPU loops
+run. `DANU_OPENCL_ACC_FAIL=<call>` (`launch`, `read max`, `write array`, ...)
+makes the first mid-run call of that name fail, for the test in
+`check_input_guards.sh`.
+
 Still copied every step: the five hot arrays. Keeping those on the card as well
 needs what `BCs()`, `BoundaryFlux()` and `DryCheck()` read and write (edge
 faces and cells, point-source cells, the drying candidates) as small strips, and

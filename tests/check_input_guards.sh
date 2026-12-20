@@ -177,5 +177,28 @@ PY
 then ok "gauge sections are clamped along the axis they span (whole = parts; overlong = clamped)"
 else bad "gauge sections are clamped along the axis they span (rc=$rc)"; fi
 
+# --- 5. the ACC OpenCL back end stops on a mid-run device error (#48) --------
+# Needs an OpenCL device Danu accepts (the same test as check_backends.sh);
+# without one this part is skipped. DANU_OPENCL_ACC_FAIL=<call> makes the back
+# end treat the first mid-run OpenCL call of that name as failed, standing in
+# for a driver reset or CL_OUT_OF_RESOURCES: the run must stop with a message
+# and a non-zero status instead of finishing on stale arrays with exit 0.
+if "$exe" -devices 2>/dev/null | awk '/^OpenCL device/ {m=1} /^Metal device/ {m=0}
+     m && /Danu can run on it/ && /yes/ {ok=1} END {exit !ok}'; then
+	deck ocl
+	rm -rf "$work/out/ocl"; mkdir -p "$work/out/ocl"
+	(cd "$work/case" && DANU_ACC_BACKEND=opencl "$exe" -dirroot "$work/out/ocl" "$work/ocl.par") > "$work/out.txt" 2>&1; rc=$?
+	if [ "$rc" -eq 0 ] && grep -q "ACC dense loops on the OpenCL" "$work/out.txt" && [ -s "$work/out/ocl/humps_cp.mass" ]
+	then ok "the ACC OpenCL back end runs the base deck"
+	else bad "the ACC OpenCL back end runs the base deck (rc=$rc)"; fi
+	for call in launch "read max"; do
+		rm -rf "$work/out/ocl"; mkdir -p "$work/out/ocl"
+		(cd "$work/case" && DANU_ACC_BACKEND=opencl DANU_OPENCL_ACC_FAIL="$call" "$exe" -dirroot "$work/out/ocl" "$work/ocl.par") > "$work/out.txt" 2>&1; rc=$?
+		expect_abort "a failed OpenCL '$call' mid-run stops the ACC run" "OpenCL ACC: $call failed .*; results are not reliable; stopping"
+	done
+else
+	echo "skip  ACC OpenCL error propagation: no OpenCL device Danu can use"
+fi
+
 if [ $fail -eq 0 ]; then echo "INPUT GUARD CHECKS PASSED"; else echo "INPUT GUARD CHECKS FAILED"; fi
 exit $fail
