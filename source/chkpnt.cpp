@@ -161,19 +161,19 @@ void ReadCheckpoint(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Solver *S
 		}
 
 		//Malloc dependent variables - see LoadDEM
-		checkpoint_read(check_fp, openname, Arrptr->H,sizeof(NUMERIC_TYPE),Parptr->xsz*Parptr->ysz, "Arrptr->H");
-		checkpoint_read(check_fp, openname, Arrptr->Qx,sizeof(NUMERIC_TYPE),(Parptr->xsz+1)*(Parptr->ysz+1), "Arrptr->Qx");
-		checkpoint_read(check_fp, openname, Arrptr->Qy,sizeof(NUMERIC_TYPE),(Parptr->xsz+1)*(Parptr->ysz+1), "Arrptr->Qy");
-		checkpoint_read(check_fp, openname, Arrptr->maxH,sizeof(NUMERIC_TYPE),Parptr->xsz*Parptr->ysz, "Arrptr->maxH");
-		checkpoint_read(check_fp, openname, Arrptr->maxHtm,sizeof(NUMERIC_TYPE),Parptr->xsz*Parptr->ysz, "Arrptr->maxHtm");
-		checkpoint_read(check_fp, openname, Arrptr->initHtm,sizeof(NUMERIC_TYPE),Parptr->xsz*Parptr->ysz, "Arrptr->initHtm");
-		if(checkv>1) checkpoint_read(check_fp, openname, Arrptr->totalHtm,sizeof(NUMERIC_TYPE),Parptr->xsz*Parptr->ysz, "Arrptr->totalHtm");
+		checkpoint_read(check_fp, openname, Arrptr->H,sizeof(NUMERIC_TYPE),(size_t)Parptr->xsz*(size_t)Parptr->ysz, "Arrptr->H");
+		checkpoint_read(check_fp, openname, Arrptr->Qx,sizeof(NUMERIC_TYPE),((size_t)Parptr->xsz+1)*((size_t)Parptr->ysz+1), "Arrptr->Qx");
+		checkpoint_read(check_fp, openname, Arrptr->Qy,sizeof(NUMERIC_TYPE),((size_t)Parptr->xsz+1)*((size_t)Parptr->ysz+1), "Arrptr->Qy");
+		checkpoint_read(check_fp, openname, Arrptr->maxH,sizeof(NUMERIC_TYPE),(size_t)Parptr->xsz*(size_t)Parptr->ysz, "Arrptr->maxH");
+		checkpoint_read(check_fp, openname, Arrptr->maxHtm,sizeof(NUMERIC_TYPE),(size_t)Parptr->xsz*(size_t)Parptr->ysz, "Arrptr->maxHtm");
+		checkpoint_read(check_fp, openname, Arrptr->initHtm,sizeof(NUMERIC_TYPE),(size_t)Parptr->xsz*(size_t)Parptr->ysz, "Arrptr->initHtm");
+		if(checkv>1) checkpoint_read(check_fp, openname, Arrptr->totalHtm,sizeof(NUMERIC_TYPE),(size_t)Parptr->xsz*(size_t)Parptr->ysz, "Arrptr->totalHtm");
 
 		//fread(&ChannelSegments->N_Channel_Segments,sizeof(int),1,check_fp);
 		//fread(ChannelSegments,sizeof(ChannelSegmentType),ChannelSegments->N_Channel_Segments,check_fp);
 
-		checkpoint_read(check_fp, openname, Arrptr->ChanMask,sizeof(int),Parptr->xsz*Parptr->ysz, "Arrptr->ChanMask");
-		checkpoint_read(check_fp, openname, Arrptr->SegMask,sizeof(int),Parptr->xsz*Parptr->ysz, "Arrptr->SegMask");
+		checkpoint_read(check_fp, openname, Arrptr->ChanMask,sizeof(int),(size_t)Parptr->xsz*(size_t)Parptr->ysz, "Arrptr->ChanMask");
+		checkpoint_read(check_fp, openname, Arrptr->SegMask,sizeof(int),(size_t)Parptr->xsz*(size_t)Parptr->ysz, "Arrptr->SegMask");
 
 		checkpoint_read(check_fp, openname, &BCptr->Qin,sizeof(NUMERIC_TYPE),1, "BCptr->Qin");
 		checkpoint_read(check_fp, openname, &BCptr->Qout,sizeof(NUMERIC_TYPE),1, "BCptr->Qout");

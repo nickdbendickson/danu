@@ -296,13 +296,13 @@ void lis::cuda::Simulation::read_checkpoint
 			}
 
 			//Malloc dependent variables - see LoadDEM
-			checkpoint_read(check_fp, openname, H, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, "H");
-			checkpoint_read(check_fp, openname, Qx, sizeof(NUMERIC_TYPE), (pars.xsz + 1) * (pars.ysz + 1), "Qx");
-			checkpoint_read(check_fp, openname, Qy, sizeof(NUMERIC_TYPE), (pars.xsz + 1) * (pars.ysz + 1), "Qy");
-			checkpoint_read(check_fp, openname, maxH, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, "maxH");
-			checkpoint_read(check_fp, openname, maxHtm, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, "maxHtm");
-			checkpoint_read(check_fp, openname, initHtm, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, "initHtm");
-			if (checkv > 1) checkpoint_read(check_fp, openname, totalHtm, sizeof(NUMERIC_TYPE), pars.xsz * pars.ysz, "totalHtm");
+			checkpoint_read(check_fp, openname, H, sizeof(NUMERIC_TYPE), (size_t)pars.xsz * (size_t)pars.ysz, "H");
+			checkpoint_read(check_fp, openname, Qx, sizeof(NUMERIC_TYPE), ((size_t)pars.xsz + 1) * ((size_t)pars.ysz + 1), "Qx");
+			checkpoint_read(check_fp, openname, Qy, sizeof(NUMERIC_TYPE), ((size_t)pars.xsz + 1) * ((size_t)pars.ysz + 1), "Qy");
+			checkpoint_read(check_fp, openname, maxH, sizeof(NUMERIC_TYPE), (size_t)pars.xsz * (size_t)pars.ysz, "maxH");
+			checkpoint_read(check_fp, openname, maxHtm, sizeof(NUMERIC_TYPE), (size_t)pars.xsz * (size_t)pars.ysz, "maxHtm");
+			checkpoint_read(check_fp, openname, initHtm, sizeof(NUMERIC_TYPE), (size_t)pars.xsz * (size_t)pars.ysz, "initHtm");
+			if (checkv > 1) checkpoint_read(check_fp, openname, totalHtm, sizeof(NUMERIC_TYPE), (size_t)pars.xsz * (size_t)pars.ysz, "totalHtm");
 
 			//fread(&ChannelSegments->N_Channel_Segments,sizeof(int),1,check_fp);
 			//fread(ChannelSegments,sizeof(ChannelSegmentType),ChannelSegments->N_Channel_Segments,check_fp);
