@@ -200,5 +200,16 @@ else
 	echo "skip  ACC OpenCL error propagation: no OpenCL device Danu can use"
 fi
 
+# --- 6. CheckParam (pars.cpp) rejects adaptoff after acceleration (#46) ------
+# the abort for combining the two keywords sat after handlers that return, so
+# `acceleration` then `adaptoff` left acceleration and qlim both ON
+{ cat "$work/base.par"; echo acceleration; echo adaptoff; echo "sim_time 1"; } > "$work/accadapt.par"
+run accadapt; expect_abort "adaptoff after acceleration aborts" "Incompatible timestep functions chosen (adaptoff after acceleration)"
+# the other order stays legal: acceleration clears adaptoff's flags (the suite's
+# fv1 deck carries adaptoff and gets acceleration appended)
+{ cat "$work/base.par"; echo adaptoff; echo acceleration; echo "sim_time 1"; } > "$work/adaptacc.par"
+run adaptacc
+if [ "$rc" -eq 0 ]; then ok "acceleration after adaptoff still runs"; else bad "acceleration after adaptoff still runs (rc=$rc)"; fi
+
 if [ $fail -eq 0 ]; then echo "INPUT GUARD CHECKS PASSED"; else echo "INPUT GUARD CHECKS FAILED"; fi
 exit $fail

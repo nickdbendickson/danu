@@ -299,8 +299,21 @@ void CheckParam(char* param_name, char* param_value_ptr, int line_number, Fnames
 		return;
 	}
 
+	// Danu (2026-12-20, issue #46): the checks against combining adaptoff with
+	// acceleration or Roe sat after these handlers, which return on their
+	// keyword, so they never ran and a deck with `acceleration` then `adaptoff`
+	// ended up with acceleration and qlim both ON. The checks now sit in the
+	// handlers, and abort on the orders that leave such a mixed state: adaptoff
+	// after acceleration or Roe, and acceleration after Roe. The other order
+	// (`adaptoff` then `acceleration`, or Roe last) is kept: the later keyword
+	// clears the earlier one's flags, and the test decks rely on it.
 	if (read_empty_param(param_name, line_number, param_value_ptr, "adaptoff", verbose, mode))
 	{
+		if (Statesptr->acceleration == ON || Statesptr->Roe == ON)
+		{
+			printf("\nERROR: Incompatible timestep functions chosen (adaptoff after %s) - Check parameter file. Aborting\n", Statesptr->Roe == ON ? "Roe" : "acceleration");
+			exit(1);
+		}
 		Statesptr->adaptive_ts = OFF;
 		Statesptr->qlim = ON;
 		if (verbose == ON) printf("Using Qlim formulation for floodplain flow\n");
@@ -308,20 +321,17 @@ void CheckParam(char* param_name, char* param_value_ptr, int line_number, Fnames
 	}
 	if (read_empty_param(param_name, line_number, param_value_ptr, "acceleration", verbose, mode))
 	{
+		if (Statesptr->Roe == ON)
+		{
+			printf("\nERROR: Incompatible timestep functions chosen (acceleration after Roe) - Check parameter file. Aborting\n");
+			exit(1);
+		}
 		Statesptr->acceleration = ON;
 		Statesptr->adaptive_ts = OFF;
 		Statesptr->qlim = OFF;
 		if (verbose == ON)	printf("\nUsing acceleration formulation for floodplain flow\n");
 
 		return;
-	}
-
-	// Don't combine adaptoff and acceleration keywords. Program aborts.
-	if ((read_empty_param(param_name, line_number, param_value_ptr, "acceleration", verbose, mode) && Statesptr->qlim == ON) ||
-		(read_empty_param(param_name, line_number, param_value_ptr, "adaptoff", verbose, mode) && Statesptr->acceleration == ON))
-	{
-		if (verbose == ON) printf("\nIncompatible timestep functions chosen (adaptoff and acceleration) - Check parameter file. Aborting\n");
-		exit(1);
 	}
 	if (read_empty_param(param_name, line_number, param_value_ptr, "chainageoff", verbose, mode))
 	{
@@ -429,13 +439,8 @@ void CheckParam(char* param_name, char* param_value_ptr, int line_number, Fnames
 		if (verbose == ON) printf("\nUsing Roe formulation for floodplain flow\n");
 		return;
 	}
-	if ((read_empty_param(param_name, line_number, param_value_ptr, "Roe", verbose, mode) && Statesptr->qlim == ON) ||
-		(read_empty_param(param_name, line_number, param_value_ptr, "adaptoff", verbose, mode) && Statesptr->Roe == ON) ||
-		(read_empty_param(param_name, line_number, param_value_ptr, "acceleration", verbose, mode) && Statesptr->Roe == ON))
-	{
-		if (verbose == ON) printf("\nIncompatible timestep functions chosen (adaptoff/qlim/acceleration and Roe) - Check parameter file. Aborting\n");
-		exit(1);
-	}
+	// (the Roe conflict checks that sat here were unreachable too; see the
+	// adaptoff and acceleration handlers above)
 	// MT: added to output adaptive timestep & qlimits & diffusive channel solver
 	if (read_empty_param(param_name, line_number, param_value_ptr, "toutput", verbose, mode))
 	{
