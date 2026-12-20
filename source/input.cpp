@@ -2407,13 +2407,19 @@ void LoadGauges(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Stage *Locptr
 		if (Locptr->gauge_grid_y[i] < 0) Locptr->gauge_grid_y[i] = 0;
 		if (Locptr->gauge_grid_y[i] >= Parptr->ysz) Locptr->gauge_grid_y[i] = Parptr->ysz - 1;
 
-		// adjust distances if these will go off the domain - check these (Toby.D Checked and fixed!)
-		if ((Locptr->gauge_dir[i] == North || Locptr->gauge_dir[i] == South) && 
-			Locptr->gauge_grid_y[i] + Locptr->gauge_cells[i] > Parptr->ysz - 1)
-			Locptr->gauge_cells[i] = Parptr->ysz - 1 - Locptr->gauge_grid_y[i];
+		// Clamp the section to the domain along the axis it spans. CalcVirtualGauge
+		// (util.cpp) walks x for a North/South section (summing Qy on one row) and
+		// y for an East/West one (Qx on one column), over cells x..x+cells-1 /
+		// y..y+cells-1, so the last cell must be xsz-1 / ysz-1. The clamp used to
+		// bound the other axis: a N/S section near the east edge read past its row
+		// (and, on the last rows, past the Qy array) while one on the last rows
+		// was cut to nothing (Danu 2026-12-20, issue #45).
+		if ((Locptr->gauge_dir[i] == North || Locptr->gauge_dir[i] == South) &&
+			Locptr->gauge_grid_x[i] + Locptr->gauge_cells[i] > Parptr->xsz)
+			Locptr->gauge_cells[i] = Parptr->xsz - Locptr->gauge_grid_x[i];
 		else if ((Locptr->gauge_dir[i] == East || Locptr->gauge_dir[i] == West)
-			&& Locptr->gauge_grid_x[i] + Locptr->gauge_cells[i] > Parptr->xsz - 1)
-			Locptr->gauge_cells[i] = Parptr->xsz - 1 - Locptr->gauge_grid_x[i];
+			&& Locptr->gauge_grid_y[i] + Locptr->gauge_cells[i] > Parptr->ysz)
+			Locptr->gauge_cells[i] = Parptr->ysz - Locptr->gauge_grid_y[i];
 
 		// increment x and y positions of gauges - to measure the correct cell face
 		if (Locptr->gauge_dir[i] == East)

@@ -122,5 +122,60 @@ run riveroff
 if [ "$rc" -eq 0 ] && [ -s "$work/out/riveroff/humps_cp.mass" ]; then ok "the same river runs with chainageoff"
 else bad "the same river runs with chainageoff (rc=$rc)"; fi
 
+# --- 4. LoadGauges (input.cpp) clamps a section along the axis it spans (#45) -
+# T01 is motionless, so this one runs T03, the dam break over the same
+# 75 x 30 cells of 1 m (60 s). Gauges 1-4 are North sections on the row at
+# y = 10.5 (grid row 19): the whole row (1), its left 40 cells (2), its right 35
+# cells (3), and the right part again with a section length far past the east
+# edge (4). Gauges 5-8 are the same for an East section on the column at
+# x = 30.5: whole column, top 12 cells, bottom 18 cells, bottom part overlong.
+# With the section clamped on the right axis, 1 = 2 + 3 and 4 = 3 (cell for
+# cell), likewise 5 = 6 + 7 and 8 = 7. The old clamp bounded the other axis:
+# the North sections were all cut to 10 cells (row 19 + 10 = 29), so 1 = 2 and
+# 3 was lost, while an East section of 9999 cells read far past its column.
+cat > "$work/case/test.gauge" <<'GAUGE'
+8
+ 0.5 10.5 N 75
+ 0.5 10.5 N 40
+40.5 10.5 N 35
+40.5 10.5 N 9999
+30.5 29.5 E 30
+30.5 29.5 E 12
+30.5 17.5 E 18
+30.5 17.5 E 9999
+GAUGE
+mkdir -p "$work/case3"
+cp "$here"/data/UoS/T03/humps.dem "$here"/data/UoS/T03/humps_db_orig.wd "$work/case/test.gauge" "$work/case3/"
+{ awk '{ sub(/\r$/, ""); k = tolower($1) }
+       k == "dirroot" || k == "fv1" || k == "fv2" || k == "dg2" || k == "acceleration" || k == "cuda" || k == "metal" { next }
+       { print }' "$here/data/UoS/T03/humps_db_orig.par"; echo acceleration; echo "gaugefile test.gauge"; } > "$work/gauge.par"
+rm -rf "$work/out/gauge"; mkdir -p "$work/out/gauge"
+(cd "$work/case3" && "$exe" -dirroot "$work/out/gauge" "$work/gauge.par") > "$work/out.txt" 2>&1; rc=$?
+dis=$(ls "$work/out/gauge"/*.discharge 2>/dev/null | head -1)
+if [ "$rc" -eq 0 ] && [ -n "$dis" ] && python3 -I - "$dis" <<'PY'
+import sys
+rows = []
+for line in open(sys.argv[1]):
+    f = line.split()
+    if len(f) == 9:
+        try: rows.append([float(x) for x in f])
+        except ValueError: pass
+assert len(rows) > 10, "too few gauge rows: %d" % len(rows)
+bad = []
+for r in rows:
+    t, g1, g2, g3, g4, g5, g6, g7, g8 = r
+    if abs(g1 - (g2 + g3)) > 0.002: bad.append("t=%g: N whole %g != left %g + right %g" % (t, g1, g2, g3))
+    if g4 != g3: bad.append("t=%g: overlong N section %g != clamped %g" % (t, g4, g3))
+    if abs(g5 - (g6 + g7)) > 0.002: bad.append("t=%g: E whole %g != top %g + bottom %g" % (t, g5, g6, g7))
+    if g8 != g7: bad.append("t=%g: overlong E section %g != clamped %g" % (t, g8, g7))
+# the parts the old clamp lost must carry flow at some time, or the identities say nothing
+if max(abs(r[3]) for r in rows) == 0: bad.append("no flow through the right N part")
+if max(abs(r[7]) for r in rows) == 0: bad.append("no flow through the bottom E part")
+for b in bad[:6]: print("      " + b)
+sys.exit(1 if bad else 0)
+PY
+then ok "gauge sections are clamped along the axis they span (whole = parts; overlong = clamped)"
+else bad "gauge sections are clamped along the axis they span (rc=$rc)"; fi
+
 if [ $fail -eq 0 ]; then echo "INPUT GUARD CHECKS PASSED"; else echo "INPUT GUARD CHECKS FAILED"; fi
 exit $fail
