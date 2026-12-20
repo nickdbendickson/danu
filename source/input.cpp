@@ -683,8 +683,12 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 		if (Statesptr->chainagecalc == ON)
 		{
 			if (verbose == ON) printf("Cell size independent channel chainage calculations are ON.\n");
-			// adjust each dx by ratio calculated previously
-			for (i = 0; i < npoints; i++)
+			// adjust each dx by ratio calculated previously, one reach (between
+			// cross sections i and i+1) at a time: npoints-1 reaches. The loop
+			// ran to npoints and read cp[npoints] and rp[npoints], one past both
+			// arrays, for the last channel cell (whose dx is set below anyway)
+			// (Danu 2026-12-20, issue #44).
+			for (i = 0; i < npoints - 1; i++)
 			{
 				for (j = 0; j < csp->chsz; j++)
 				{

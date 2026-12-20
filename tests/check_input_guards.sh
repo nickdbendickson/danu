@@ -96,5 +96,31 @@ b[i:i+4] = struct.pack('<i', 76); open(p, 'wb').write(b)
 PY
 rerun; expect_abort "a checkpoint of another domain size is rejected, exit non-zero" "checkpoint file .* holds a 76 x 30 domain"
 
+# --- 3. LoadRiver (input.cpp) with several cross sections (#44) -------------
+# The cell-size-independent chainage adjustment (on by default) looped over
+# npoints reaches for npoints cross sections and read one element past the
+# cp/rp arrays for the last channel cell. The over-read is heap garbage, so it
+# shows up only under a sanitizer; this guards that a 4-section river across
+# the domain still loads and runs with the adjustment on and off, and that the
+# adjustment ran (its -v line).
+cat > "$work/case/test.river" <<'RIVER'
+4
+ 0.5 15.5  3.0 0.030  0.00 QFIX 0.5
+25.5 15.5  3.0 0.030 -0.20
+50.5 15.5  3.0 0.030 -0.40
+74.5 15.5  3.0 0.030 -0.60 FREE -1
+RIVER
+deck river "riverfile test.river"
+rm -rf "$work/out/river"; mkdir -p "$work/out/river"
+(cd "$work/case" && "$exe" -v -dirroot "$work/out/river" "$work/river.par") > "$work/out.txt" 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && [ -s "$work/out/river/humps_cp.mass" ] && grep -q "4 points in channel segment" "$work/out.txt" \
+   && grep -q "Cell size independent channel chainage calculations are ON" "$work/out.txt"
+then ok "a river with 4 cross sections loads and runs with the chainage adjustment"
+else bad "a river with 4 cross sections loads and runs with the chainage adjustment (rc=$rc)"; fi
+deck riveroff "riverfile test.river" chainageoff
+run riveroff
+if [ "$rc" -eq 0 ] && [ -s "$work/out/riveroff/humps_cp.mass" ]; then ok "the same river runs with chainageoff"
+else bad "the same river runs with chainageoff (rc=$rc)"; fi
+
 if [ $fail -eq 0 ]; then echo "INPUT GUARD CHECKS PASSED"; else echo "INPUT GUARD CHECKS FAILED"; fi
 exit $fail
