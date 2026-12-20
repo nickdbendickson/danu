@@ -211,5 +211,15 @@ run accadapt; expect_abort "adaptoff after acceleration aborts" "Incompatible ti
 run adaptacc
 if [ "$rc" -eq 0 ]; then ok "acceleration after adaptoff still runs"; else bad "acceleration after adaptoff still runs (rc=$rc)"; fi
 
+# --- 7. LoadBCs (input.cpp) bounds the point-source count (#47) --------------
+# the point-source arrays hold 20000 entries and nothing checked the count
+bci() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "P %.1f %.1f QFIX 0.001\n", 0.5 + i % 75, 0.5 + (i / 75) % 30 }' > "$work/case/test.bci"; }
+bci 20001
+deck bcimany "bcifile test.bci" "sim_time 1"
+run bcimany; expect_abort "a .bci with 20001 point sources is rejected" "more than 20000 point sources"
+bci 20000
+run bcimany
+if [ "$rc" -eq 0 ]; then ok "a .bci with 20000 point sources is accepted"; else bad "a .bci with 20000 point sources is accepted (rc=$rc)"; fi
+
 if [ $fail -eq 0 ]; then echo "INPUT GUARD CHECKS PASSED"; else echo "INPUT GUARD CHECKS FAILED"; fi
 exit $fail
