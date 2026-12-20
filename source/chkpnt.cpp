@@ -38,6 +38,8 @@ creates checkpoint files every user specified frequency (in hours).
 // values, and the run resumed at the stored time with a half-zero water state
 // and exit status 0. Now a short read, or bytes left over at the end, stop the
 // run with a message and a non-zero exit status, like the other input readers.
+// An empty file (0-3 bytes), the leftover of a kill right after fopen("wb")
+// in WriteCheckpoint, is treated the same way instead of as a fresh start.
 static void checkpoint_abort(const char *filename, const char *why)
 {
 	fprintf(stderr, "ERROR: checkpoint file %s %s. Aborting.\n", filename, why);
@@ -114,13 +116,17 @@ void ReadCheckpoint(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Solver *S
     // message so user knows file exists and is being read in
     if(verbose == ON) printf("\nReading checkpoint file\n");
 	
-	// read checkpointing file version - for future compatibility
-    fread(&checkv,sizeof(int),1,check_fp);
-	if(feof(check_fp)) {
-		if(verbose == ON) printf("\nUnable to read from checkpoint file (%s) zero size: Starting from scratch\n",Fnameptr->checkpointfilename);
-	}
-	else if(checkv!=int(LF_CheckVersion)) {
-		if(verbose == ON) printf("\nFile checkpoint version differs from current version: Starting from scratch\n");
+	// read checkpointing file version - for future compatibility.
+	// Danu: a file shorter than this word is what a kill leaves between
+	// WriteCheckpoint's fopen("wb"), which empties the only copy, and its first
+	// flush. It used to count as "zero size: Starting from scratch" (said only
+	// with -v, exit 0): the run restarted at t = 0 and overwrote the .mass and
+	// the other outputs of the run it was meant to resume. It now stops the run
+	// like every other short read.
+	if(fread(&checkv,sizeof(int),1,check_fp) != 1) checkpoint_abort(openname, "is empty or cut short before its version word (the run that wrote it was interrupted inside WriteCheckpoint)");
+	if(checkv!=int(LF_CheckVersion)) {
+		// a file of another checkpoint format: still a fresh start, but now said without -v
+		printf("\nWARNING: checkpoint file %s has format version %i, this build writes %i: Starting from scratch\n",openname,checkv,int(LF_CheckVersion));
 	}
 	else {
 		// file exists and is not of zero length so go ahead and read data

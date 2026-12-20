@@ -74,6 +74,13 @@ cp "$chk" "$work/chk.good"
 rerun
 if [ "$rc" -eq 0 ] && grep -q "Checkpoint restart" "$work/out/chk/humps_cp.mass"; then ok "an intact checkpoint restarts the run"
 else bad "an intact checkpoint restarts the run (rc=$rc)"; fi
+# what a kill leaves between WriteCheckpoint's fopen("wb") and its first flush: an
+# empty file, or one shorter than the version word. It used to mean "starting from
+# scratch" (said only with -v, exit 0) and the outputs of the run to resume were rewritten
+: > "$chk"
+rerun; expect_abort "an empty checkpoint is rejected" "checkpoint file .* is empty or cut short before its version word"
+printf abc > "$chk"
+rerun; expect_abort "a checkpoint shorter than its version word is rejected" "checkpoint file .* is empty or cut short before its version word"
 # cut in the middle of the H array: version, domain size and the solver scalars still read fine
 size=$(wc -c < "$work/chk.good")
 head -c $((size / 2)) "$work/chk.good" > "$chk"
