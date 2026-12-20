@@ -25,6 +25,8 @@ jobs:
         run: sh tests/check_dg2_limiter_symmetry.sh build/lisflood build/generateDG2DEM build/generateDG2start
       - name: Grid reader checks (malformed and hostile grids, long names)
         run: sh tests/check_grid_readers.sh buildf/lisflood
+      - name: Input and configuration guards (act without -v, reject bad checkpoints and gauges)
+        run: sh tests/check_input_guards.sh buildf/lisflood
       - name: Small cases on CPU
         env:
           GPU: none

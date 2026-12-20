@@ -1052,30 +1052,33 @@ void CheckParams(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Solver *Solv
 	if (Statesptr->start_ch_h == ON && Statesptr->startq == ON && verbose == ON) printf("\nWARNING: startq option overides ch_start_h values\n\n");
 	if (Statesptr->startfile == ON && Statesptr->startq == ON && verbose == ON) printf("\nWARNING: startfile H values overide startq values\n\n");
 	if (Statesptr->startfile == ON && Statesptr->start_ch_h == ON && verbose == ON) printf("\nWARNING: startfile H values overide ch_start_h values\n\n");
-	if (Statesptr->routing == ON && Statesptr->acceleration == OFF && Statesptr->SGC == OFF && verbose == ON) // CCS disable routing if not being used with inertial or SG model:
+	// Danu (2026-12-20): these checks change the configuration (routing off) or
+	// abort the run, so they run whether or not -v was given; only the warnings
+	// above are verbose-only. Before, a deck run without -v skipped them all.
+	if (Statesptr->routing == ON && Statesptr->acceleration == OFF && Statesptr->SGC == OFF) // CCS disable routing if not being used with inertial or SG model:
 	{
 		Statesptr->routing = OFF;
 		printf("\nWARNING: Routing must be used with inertial or subgrid models. Routing disabled.\n\n");
 	}
-	if (Statesptr->latlong == ON && Statesptr->SGC == OFF && verbose == ON) // CCS abort if trying to use latlong without SG:
+	if (Statesptr->latlong == ON && Statesptr->SGC == OFF) // CCS abort if trying to use latlong without SG:
 	{
-		printf("\nWARNING: Latlong must be used with subgrid model. Aborting...\n\n");
+		printf("\nERROR: Latlong must be used with subgrid model. Aborting...\n\n");
 		exit(1);
 	}
-	if (Statesptr->DamMode == ON && verbose == ON && Statesptr->SGC == OFF) // FEOL
+	if (Statesptr->DamMode == ON && Statesptr->SGC == OFF) // FEOL
 	{
-		printf("\nWARNING: Dam Mode Must be used with subgrid model. Aborting...\n\n");
+		printf("\nERROR: Dam Mode Must be used with subgrid model. Aborting...\n\n");
 		exit(1);
 	}
-	if (Statesptr->DamMode == ON && verbose == ON && Statesptr->DammaskRead == OFF) //FEOL
+	if (Statesptr->DamMode == ON && Statesptr->DammaskRead == OFF) //FEOL
 	{
-		printf("\nWARNING: Dam Mask missing. Aborting...\n\n");
+		printf("\nERROR: Dam Mask missing. Aborting...\n\n");
 		exit(1);
 	}
 
-	if (Statesptr->DammaskRead == ON && Statesptr->DamMode == OFF && verbose == ON) //FEOL
+	if (Statesptr->DammaskRead == ON && Statesptr->DamMode == OFF) //FEOL
 	{
-		printf("\nWARNING: Dam Params missing. Aborting ....\n\n");
+		printf("\nERROR: Dam Params missing. Aborting ....\n\n");
 		exit(1);
 	}
 
