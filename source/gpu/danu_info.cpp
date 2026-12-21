@@ -20,6 +20,7 @@
 #endif
 #include "opencl_acc_source.h"
 #include "opencl_swe_source.h"
+#include "../opencl/opencl_select.h"
 
 
 // the build options for a device: Danu's, plus -DDANU_NO_FP64=1 without doubles
@@ -84,6 +85,7 @@ int danu_print_devices()
 		std::vector<cl_platform_id> plats(np);
 		clGetPlatformIDs(np, plats.data(), NULL);
 		int idx = 0;
+		std::vector<bool> is_gpu, is_usable;   // per device, for the default pick below
 		for (cl_uint p = 0; p < np; p++)
 		{
 			cl_uint nd = 0;
@@ -142,9 +144,24 @@ int danu_print_devices()
 				printf("  Danu can run on it  %s\n", usable ? "yes (single-precision build only)"
 					: rounded ? "NO: the kernels do not build" : "NO: divide and sqrt are not CPU-exact");
 				printf("\n");
+				is_gpu.push_back((type & CL_DEVICE_TYPE_GPU) != 0);
+				is_usable.push_back(usable);
 			}
 		}
 		if (idx == 0) printf("OpenCL: platforms found but no devices\n\n");
+		else
+		{
+			// the device the back ends take without DANU_OPENCL_DEVICE: the first
+			// usable one in the order opencl_select.h tries them (GPUs first)
+			std::vector<int> order;
+			std::string why;
+			int pick = -1;
+			if (danu_opencl_order(NULL, is_gpu, order, why))
+				for (size_t k = 0; k < order.size() && pick < 0; k++)
+					if (is_usable[order[k]]) pick = order[k];
+			if (pick >= 0) printf("Without DANU_OPENCL_DEVICE, Danu runs on device %d (the first it can run on, GPUs first).\n\n", pick);
+			else printf("Without DANU_OPENCL_DEVICE, Danu has no OpenCL device it can run on.\n\n");
+		}
 	}
 #else
 	printf("OpenCL: this build has no OpenCL back end\n\n");

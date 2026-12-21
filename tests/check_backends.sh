@@ -16,8 +16,12 @@
 #     FV1 uniform rain on a device (T01r)
 #  5. tests/quick_test.sh with GPU=danu passes on the Danu CPU and OpenCL
 #     devices, and both write the same files
+#  6. stage sampling on the devices: a stage file with 5 points (one off the
+#     grid) and one declaring no points write the rows the CPU solver writes
+#     (check_stage.py), FV1 and FV2
+#  7. DANU_OPENCL_DEVICE naming no device is refused, and no other device runs
 #
-# The parts of 2 to 5 that use the OpenCL device need one Danu will accept.
+# The parts of 2 to 7 that use the OpenCL device need one Danu will accept.
 # Without it they are skipped and the rest (1, the CPU reference back end, the
 # Danu CPU device) still runs.
 #
@@ -68,6 +72,8 @@ suite() {
 # the reference is labelled LNX; GPU=none runs the stock CPU solver
 suite "GPU=none" "$BIN" LNX acc $CASES
 suite "GPU=none" "$BIN" LNX fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
+# the stage-sampling decks (check 6): the CPU solver's .stage is the reference
+suite "GPU=none" "$BIN" LNX fv1 T01s,T01s0
 # the checksums are those of stock 8.3 built with glibc on x86-64 Linux: other
 # platforms' maths libraries round pow and cbrt differently
 if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ]; then
@@ -111,6 +117,19 @@ if [ $have_cl = 1 ]; then
   done
   grep -q 'arrays copied' "$WORK/out/T01_acc_MR/run.log" || { echo "      the copying mode did not run"; d=1; }
   [ $d = 0 ] && echo "ok    ACC OpenCL with copied arrays matches the CPU (also with hazard, gauge velocities, reset, checkpoint)" || { echo "FAIL  ACC OpenCL with copied arrays differs from the CPU"; fail=1; }
+  # DANU_OPENCL_DEVICE naming no device (#49): the back ends say so and decline,
+  # and no other device runs: ACC drops to the CPU solver, FV1 to LF's CPU FV1.
+  # Before, the value was replaced by the default device with only a notice.
+  suite "DANU_ACC_BACKEND=opencl DANU_OPENCL_DEVICE=999 GPU=none" "$BIN" BD acc T01
+  suite "DANU_SWE_BACKEND=opencl DANU_OPENCL_DEVICE=999 GPU=cuda" "$BIN" BD fv1 T01
+  d=0
+  grep -q 'DANU_OPENCL_DEVICE="999" is not a device index' "$WORK/out/T01_acc_BD/run.log" || { echo "      ACC: no message that 999 names no device"; d=1; }
+  grep -q 'ACC dense loops on the OpenCL' "$WORK/out/T01_acc_BD/run.log" && { echo "      ACC ran on an OpenCL device anyway"; d=1; }
+  grep -q 'DANU_OPENCL_DEVICE="999" is not a device index' "$WORK/out/T01_fv1_BD/run.log" || { echo "      FV1: no message that 999 names no device"; d=1; }
+  grep -q 'Danu FV1 on OpenCL' "$WORK/out/T01_fv1_BD/run.log" && { echo "      FV1 ran on an OpenCL device anyway"; d=1; }
+  # and -devices names the device the back ends take by default
+  "$BIN" -devices | grep -q '^Without DANU_OPENCL_DEVICE, Danu runs on device [0-9]' || { echo "      -devices does not name the default device"; d=1; }
+  [ $d = 0 ] && echo "ok    DANU_OPENCL_DEVICE=999 is refused and no other device runs; -devices names the default" || { echo "FAIL  DANU_OPENCL_DEVICE=999 was not refused"; fail=1; }
 fi
 
 # the Danu CPU device is its own back end (DANU_SWE_BACKEND=cpu): no OpenCL
@@ -119,12 +138,27 @@ for dev in $devices; do
   lab=D$dev
   suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1,dg2 $CASES${RAINCASE:+,$RAINCASE}
   suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1 T01r
+  # the stage-sampling decks (compared below; FV1 also goes through
+  # check_tolerances.py, so they run before it)
+  suite "DANU_SWE_BACKEND=$dev GPU=cuda" "$BIN" $lab fv1,fv2 T01s,T01s0
   if python3 "$HERE/check_tolerances.py" "$WORK/out" LNX $lab > "$WORK/tol_$dev.txt"
   then echo "ok    FV1 and DG2 on the Danu $dev device are within tests/tolerances.txt of the CPU"
   else echo "FAIL  FV1/DG2 on the Danu $dev device are outside tests/tolerances.txt"; cat "$WORK/tol_$dev.txt"; fail=1; fi
   if GPU=danu DANU_SWE_BACKEND=$dev WORK="$WORK/q_$dev" "$HERE/quick_test.sh" "$BIN" > "$WORK/q_$dev.txt" 2>&1
   then echo "ok    quick_test on the Danu $dev device"
   else echo "FAIL  quick_test on the Danu $dev device"; cat "$WORK/q_$dev.txt"; fail=1; fi
+  # stage sampling (#52): T01 with a stage file of 5 points, one off the grid
+  # (T01s), and with one declaring no points (T01s0, which overran the driver's
+  # sample buffer and crashed the run): every mass interval's row, laid out as
+  # the CPU solver writes it, within 2 mm for FV1; FV2 and the .velocity file
+  # (voutput_stage) have the same layout
+  d=0
+  for c in T01s T01s0; do
+    python3 "$HERE/check_stage.py" "$WORK/out/${c}_fv1_LNX/humps_cp.stage" "$WORK/out/${c}_fv1_$lab/humps_cp.stage" --mm 2 > /dev/null || { echo "      $c fv1: .stage differs from the CPU solver's"; d=1; }
+    python3 "$HERE/check_stage.py" "$WORK/out/${c}_fv1_LNX/humps_cp.stage" "$WORK/out/${c}_fv2_$lab/humps_cp.stage" > /dev/null || { echo "      $c fv2: .stage differs from the CPU solver's"; d=1; }
+    python3 "$HERE/check_stage.py" "$WORK/out/${c}_fv1_LNX/humps_cp.velocity" "$WORK/out/${c}_fv1_$lab/humps_cp.velocity" > /dev/null || { echo "      $c fv1: .velocity differs from the CPU solver's"; d=1; }
+  done
+  [ $d = 0 ] && echo "ok    stage sampling on the Danu $dev device writes the CPU solver's rows (5 points, and none)" || { echo "FAIL  stage sampling on the Danu $dev device"; fail=1; }
 done
 if [ $have_cl = 1 ]; then
   d=0

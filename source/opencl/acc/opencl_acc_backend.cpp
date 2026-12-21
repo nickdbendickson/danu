@@ -29,6 +29,7 @@
 #endif
 #include "../../gpu/acc_backend.h"
 #include "opencl_acc_source.h"
+#include "../opencl_select.h"
 #include <vector>
 #include <string>
 #include <cstring>
@@ -262,48 +263,80 @@ class OpenClAccBackend : public DanuAccBackend
 		check(clEnqueueWriteBuffer(q, bParams, CL_FALSE, 0, sizeof(DanuAccParams), &P, 0, NULL, NULL), "params");
 	}
 
+	// Try one device: divide and sqrt rounded like the CPU's, a context, a
+	// queue and the kernels built. On success dev, ctx, q and prog are set; on
+	// failure they are released again and why says what was wrong.
+	bool try_device(cl_device_id d, std::string &why)
+	{
+		std::string nm = danu_opencl_device_name(d);
+		cl_device_fp_config fp = 0;
+		clGetDeviceInfo(d, CL_DEVICE_SINGLE_FP_CONFIG, sizeof fp, &fp, NULL);
+		if (!(fp & CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT))
+		{
+			why = nm + " cannot round divide and sqrt like the CPU";
+			return false;
+		}
+		cl_int e;
+		ctx = clCreateContext(NULL, 1, &d, NULL, NULL, &e);
+		if (e != CL_SUCCESS) { ctx = NULL; why = nm + ": clCreateContext failed (" + std::to_string((int)e) + ")"; return false; }
+		q = clCreateCommandQueue(ctx, d, 0, &e);
+		if (e != CL_SUCCESS)
+		{
+			why = nm + ": clCreateCommandQueue failed (" + std::to_string((int)e) + ")";
+			q = NULL; clReleaseContext(ctx); ctx = NULL;
+			return false;
+		}
+		const char *src = danu_opencl_acc_source;
+		prog = clCreateProgramWithSource(ctx, 1, &src, NULL, &e);
+		if (e == CL_SUCCESS) e = clBuildProgram(prog, 1, &d, danu_cl_build_options(d).c_str(), NULL, NULL);
+		if (e != CL_SUCCESS)
+		{
+			std::string log;
+			if (prog)
+			{
+				size_t n = 0;
+				clGetProgramBuildInfo(prog, d, CL_PROGRAM_BUILD_LOG, 0, NULL, &n);
+				log.assign(n, '\0');
+				clGetProgramBuildInfo(prog, d, CL_PROGRAM_BUILD_LOG, n, &log[0], NULL);
+				clReleaseProgram(prog); prog = NULL;
+			}
+			why = "kernel build failed on " + nm + ":\n" + log;
+			clReleaseCommandQueue(q); q = NULL;
+			clReleaseContext(ctx); ctx = NULL;
+			return false;
+		}
+		dev = d;
+		devname = nm;
+		return true;
+	}
+
+	// The device: the one DANU_OPENCL_DEVICE names, which is the only one tried,
+	// or else the first device Danu can use, GPUs first (opencl_select.h). A
+	// device that is refused is reported when it was named, when the listing is
+	// verbose, or when no device at all could be used (Danu 2026-12-20, #49).
 	bool pick_device()
 	{
-		cl_uint np = 0;
-		if (clGetPlatformIDs(0, NULL, &np) != CL_SUCCESS || np == 0) return false;
-		std::vector<cl_platform_id> plats(np);
-		clGetPlatformIDs(np, plats.data(), NULL);
-		// DANU_OPENCL_DEVICE=n picks the n-th device over all platforms;
-		// otherwise the first GPU, else the first device of any kind
+		std::vector<cl_device_id> devs;
+		std::vector<bool> is_gpu;
+		danu_opencl_enumerate(devs, is_gpu);
+		if (verbose)
+			for (size_t i = 0; i < devs.size(); i++)
+				printf("OpenCL ACC: device %d: %s%s\n", (int)i, danu_opencl_device_name(devs[i]).c_str(), is_gpu[i] ? " (GPU)" : "");
 		const char *want = getenv("DANU_OPENCL_DEVICE");
-		// Only an all-digit value selects a device; anything else (e.g. "0abc",
-		// "+1", a trailing space) leaves wanted = -1 so no device matches and the
-		// default is used, matching the warning below (Danu 2026-12-15).
-		bool want_numeric = want && *want;
-		for (const char *s = want; want_numeric && *s; s++) if (*s < '0' || *s > '9') want_numeric = false;
-		int wanted = want_numeric ? atoi(want) : -1;
-		int idx = 0;
-		cl_device_id any = NULL, gpu = NULL, chosen = NULL;
-		for (cl_uint p = 0; p < np; p++)
+		std::vector<int> order;
+		std::string why;
+		if (!danu_opencl_order(want, is_gpu, order, why))
 		{
-			cl_uint nd = 0;
-			if (clGetDeviceIDs(plats[p], CL_DEVICE_TYPE_ALL, 0, NULL, &nd) != CL_SUCCESS || nd == 0) continue;
-			std::vector<cl_device_id> devs(nd);
-			clGetDeviceIDs(plats[p], CL_DEVICE_TYPE_ALL, nd, devs.data(), NULL);
-			for (cl_uint d = 0; d < nd; d++, idx++)
-			{
-				cl_device_type t;
-				clGetDeviceInfo(devs[d], CL_DEVICE_TYPE, sizeof t, &t, NULL);
-				if (verbose)
-				{
-					char nm[256] = {0};
-					clGetDeviceInfo(devs[d], CL_DEVICE_NAME, sizeof nm - 1, nm, NULL);
-					printf("OpenCL ACC: device %d: %s%s\n", idx, nm, (t & CL_DEVICE_TYPE_GPU) ? " (GPU)" : "");
-				}
-				if (idx == wanted) chosen = devs[d];
-				if (!any) any = devs[d];
-				if (!gpu && (t & CL_DEVICE_TYPE_GPU)) gpu = devs[d];
-			}
+			if (want || verbose) printf("OpenCL ACC: %s\n", why.c_str());
+			return false;
 		}
-		if (want && !chosen)
-			printf("OpenCL ACC: DANU_OPENCL_DEVICE=\"%s\" is not a device index 0..%d; using the default device\n", want, idx - 1);
-		dev = chosen ? chosen : (gpu ? gpu : any);
-		return dev != NULL;
+		for (size_t k = 0; k < order.size(); k++)
+		{
+			if (try_device(devs[order[k]], why)) return true;
+			if (want || verbose || k + 1 == order.size())
+				printf("OpenCL ACC: device %d: %s\n", order[k], why.c_str());
+		}
+		return false;
 	}
 
 public:
@@ -315,39 +348,12 @@ public:
 		bDEM(NULL), bMask(NULL), bN(NULL),
 		max_ready(false), pending(false), host_owned(false), mirror(false), cold_synced(false)
 	{
+		// pick_device() leaves dev, ctx, q and prog set, the kernels built
 		if (!pick_device()) { ok = false; return; }
-		char nm[256] = {0};
-		clGetDeviceInfo(dev, CL_DEVICE_NAME, sizeof nm - 1, nm, NULL);
-		devname = nm;
 		{
 			cl_bool unified = CL_FALSE;
 			clGetDeviceInfo(dev, CL_DEVICE_HOST_UNIFIED_MEMORY, sizeof unified, &unified, NULL);
 			mirror = !unified || getenv("DANU_OPENCL_MIRROR") != NULL;
-		}
-		cl_device_fp_config fp = 0;
-		clGetDeviceInfo(dev, CL_DEVICE_SINGLE_FP_CONFIG, sizeof fp, &fp, NULL);
-		if (!(fp & CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT))
-		{
-			if (verbose) printf("OpenCL ACC: %s cannot round divide and sqrt like the CPU\n", nm);
-			ok = false; return;
-		}
-		cl_int e;
-		ctx = clCreateContext(NULL, 1, &dev, NULL, NULL, &e);
-		if (!check(e, "clCreateContext")) return;
-		q = clCreateCommandQueue(ctx, dev, 0, &e);
-		if (!check(e, "clCreateCommandQueue")) return;
-		const char *src = danu_opencl_acc_source;
-		prog = clCreateProgramWithSource(ctx, 1, &src, NULL, &e);
-		if (!check(e, "clCreateProgramWithSource")) return;
-		e = clBuildProgram(prog, 1, &dev, danu_cl_build_options(dev).c_str(), NULL, NULL);
-		if (e != CL_SUCCESS)
-		{
-			size_t n = 0;
-			clGetProgramBuildInfo(prog, dev, CL_PROGRAM_BUILD_LOG, 0, NULL, &n);
-			std::string log(n, '\0');
-			clGetProgramBuildInfo(prog, dev, CL_PROGRAM_BUILD_LOG, n, &log[0], NULL);
-			printf("OpenCL ACC: kernel build failed on %s:\n%s\n", nm, log.c_str());
-			ok = false; return;
 		}
 		kMax = kernel("acc_segment_max_h");
 		kFx = kernel("acc_faces_x");
@@ -428,7 +434,7 @@ public:
 		// the CPU owns the shared buffers until the first GPU pass
 		host_owned = false;
 		to_host();
-		if (verbose) printf("OpenCL ACC: %s, %zu cells%s\n", nm, nc, mirror ? ", arrays copied (separate device memory)" : "");
+		if (verbose) printf("OpenCL ACC: %s, %zu cells%s\n", devname.c_str(), nc, mirror ? ", arrays copied (separate device memory)" : "");
 		started = true;
 	}
 

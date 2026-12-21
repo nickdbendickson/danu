@@ -33,8 +33,14 @@ single-precision CPU build.
 `cuda` in the .par file (or `-cuda`) runs ACC's dense loops on the GPU: Metal
 on Apple Silicon, else OpenCL (a build without CUDA, Metal or OpenCL stops with
 "not compiled with CUDA support"). `DANU_ACC_BACKEND=opencl` asks for OpenCL first
-(and needs no `cuda` keyword); `DANU_OPENCL_DEVICE=n` picks the n-th OpenCL
-device. Boundaries, point sources, rain, mass balance and output stay on the
+(and needs no `cuda` keyword). Without `DANU_OPENCL_DEVICE` the first OpenCL
+device Danu can run on is used, GPUs before other devices, in the order
+`lisflood -devices` numbers them (a device whose divide and sqrt are not
+correctly rounded, or whose kernels do not build, is passed over).
+`DANU_OPENCL_DEVICE=n` names the n-th device and only that one: if it cannot be
+used, or `n` is not an index in the list, the OpenCL back end says so and
+declines (ACC then runs on the CPU solver) rather than run on another device.
+Boundaries, point sources, rain, mass balance and output stay on the
 stock CPU code, on the same arrays.
 
 ACC moves with the last bit of `pow(hflow, 10/3)`, and each C library and GPU
@@ -66,7 +72,8 @@ the host side of `cuda/fv1/cuda_fv1_simulate.cu`, `cuda/fv2/cuda_fv2_simulate.cu
 same kernel order, same `.mass`, stage, snapshot and `.max` output.
 
 - `fv1`, `fv2` or `dg2` with `cuda` in the .par file (or `-cuda`) runs on Metal on
-  Apple Silicon, else on OpenCL (`DANU_OPENCL_DEVICE=n` picks the device). On a
+  Apple Silicon, else on OpenCL (the first device Danu can use, GPUs first;
+  `DANU_OPENCL_DEVICE=n` names one, as for ACC above). On a
   Mac, FV1 with `cuda` still runs 8.3's own Metal FV1; name a Danu device
   (`DANU_SWE_BACKEND=metal`) to run Danu's. `lisflood -devices` lists the OpenCL
   devices and what Danu can do on each.

@@ -8,6 +8,9 @@
 fv1     fv1     1
 T01     fv1     1
 T01     dg2     1
+# T01 with a stage file (T01s: 5 points; T01s0: none): the same motionless case
+T01s    fv1     1
+T01s0   fv1     1
 T02     fv1     20
 T02     dg2     5
 # the hump dam-break cases: the device takes the step count of 8.3's CUDA run
