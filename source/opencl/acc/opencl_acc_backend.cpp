@@ -82,6 +82,8 @@ class OpenClAccBackend : public DanuAccBackend
 	Arrays *Arr;
 	int verbose;
 	bool ok;
+	bool started;          // the constructor finished: every later failure stops the run
+	const char *fail_at;   // DANU_OPENCL_ACC_FAIL: the first mid-run call of this name is treated as failed (tests)
 	cl_context ctx;
 	cl_device_id dev;
 	cl_command_queue q;
@@ -101,9 +103,23 @@ class OpenClAccBackend : public DanuAccBackend
 	struct Moved { void **field; void *orig; void *mem; size_t bytes; cl_mem buf; bool hot; };
 	std::vector<Moved> moved;
 
+	// While the back end is being set up a failure only marks it unusable and
+	// the factory falls back to the CPU loops. Once a run is under way, a failed
+	// launch or transfer leaves the arrays stale and every later step builds on
+	// them, so it stops the run like the SWE device does. Before (Danu
+	// 2026-12-20, issue #48) it only set ok, which nothing read after
+	// construction: a mid-run driver error let the simulation finish normally,
+	// exit 0, with results from buffers that were never updated again.
 	bool check(cl_int e, const char *what)
 	{
+		if (started && fail_at && !strcmp(what, fail_at)) { e = CL_OUT_OF_RESOURCES; fail_at = NULL; }
 		if (e == CL_SUCCESS) return true;
+		if (started)
+		{
+			printf("\nDanu: OpenCL ACC: %s failed (%d); results are not reliable; stopping\n", what, (int)e);
+			fprintf(stderr, "Danu: OpenCL ACC: %s failed (%d); results are not reliable; stopping\n", what, (int)e);
+			exit(1);
+		}
 		if (verbose) printf("OpenCL ACC: %s failed (%d)\n", what, (int)e);
 		ok = false;
 		return false;
@@ -325,6 +341,7 @@ class OpenClAccBackend : public DanuAccBackend
 
 public:
 	OpenClAccBackend(Pars *p, Arrays *a, int verb) : Par(p), Arr(a), verbose(verb), ok(true),
+		started(false), fail_at(getenv("DANU_OPENCL_ACC_FAIL")),
 		ctx(NULL), dev(NULL), q(NULL), prog(NULL),
 		kMax(NULL), kFx(NULL), kFy(NULL), kH(NULL), kQs(NULL), kMaxima(NULL), kDry(NULL),
 		bParams(NULL), bParamsQ(NULL), bSeg(NULL), bCount(NULL), bList(NULL), bDummy(NULL),
@@ -347,8 +364,18 @@ public:
 		kDry = kernel("acc_dry_candidates");
 		if (!ok) return;
 
+		// the work-group size: the device limit, and each kernel's own limit,
+		// which a device may set lower (then every launch would fail with
+		// CL_INVALID_WORK_GROUP_SIZE); the SWE device does the same
 		size_t wg = 0;
 		clGetDeviceInfo(dev, CL_DEVICE_MAX_WORK_GROUP_SIZE, sizeof wg, &wg, NULL);
+		cl_kernel all[7] = {kMax, kFx, kFy, kH, kQs, kMaxima, kDry};
+		for (int k = 0; k < 7; k++)
+		{
+			size_t kw = 0;
+			if (clGetKernelWorkGroupInfo(all[k], dev, CL_KERNEL_WORK_GROUP_SIZE, sizeof kw, &kw, NULL) == CL_SUCCESS && kw > 0 && kw < wg) wg = kw;
+		}
+		if (wg == 0) wg = 64;
 		local2[0] = 32; local2[1] = 8;
 		while (local2[0] * local2[1] > wg && local2[1] > 1) local2[1] /= 2;
 		while (local2[0] * local2[1] > wg && local2[0] > 1) local2[0] /= 2;
@@ -408,6 +435,7 @@ public:
 		host_owned = false;
 		to_host();
 		if (verbose) printf("OpenCL ACC: %s, %zu cells%s\n", devname.c_str(), nc, mirror ? ", arrays copied (separate device memory)" : "");
+		started = true;
 	}
 
 	bool usable() const { return ok; }

@@ -299,8 +299,21 @@ void CheckParam(char* param_name, char* param_value_ptr, int line_number, Fnames
 		return;
 	}
 
+	// Danu (2026-12-20, issue #46): the checks against combining adaptoff with
+	// acceleration or Roe sat after these handlers, which return on their
+	// keyword, so they never ran and a deck with `acceleration` then `adaptoff`
+	// ended up with acceleration and qlim both ON. The checks now sit in the
+	// handlers, and abort on the orders that leave such a mixed state: adaptoff
+	// after acceleration or Roe, and acceleration after Roe. The other order
+	// (`adaptoff` then `acceleration`, or Roe last) is kept: the later keyword
+	// clears the earlier one's flags, and the test decks rely on it.
 	if (read_empty_param(param_name, line_number, param_value_ptr, "adaptoff", verbose, mode))
 	{
+		if (Statesptr->acceleration == ON || Statesptr->Roe == ON)
+		{
+			printf("\nERROR: Incompatible timestep functions chosen (adaptoff after %s) - Check parameter file. Aborting\n", Statesptr->Roe == ON ? "Roe" : "acceleration");
+			exit(1);
+		}
 		Statesptr->adaptive_ts = OFF;
 		Statesptr->qlim = ON;
 		if (verbose == ON) printf("Using Qlim formulation for floodplain flow\n");
@@ -308,20 +321,17 @@ void CheckParam(char* param_name, char* param_value_ptr, int line_number, Fnames
 	}
 	if (read_empty_param(param_name, line_number, param_value_ptr, "acceleration", verbose, mode))
 	{
+		if (Statesptr->Roe == ON)
+		{
+			printf("\nERROR: Incompatible timestep functions chosen (acceleration after Roe) - Check parameter file. Aborting\n");
+			exit(1);
+		}
 		Statesptr->acceleration = ON;
 		Statesptr->adaptive_ts = OFF;
 		Statesptr->qlim = OFF;
 		if (verbose == ON)	printf("\nUsing acceleration formulation for floodplain flow\n");
 
 		return;
-	}
-
-	// Don't combine adaptoff and acceleration keywords. Program aborts.
-	if ((read_empty_param(param_name, line_number, param_value_ptr, "acceleration", verbose, mode) && Statesptr->qlim == ON) ||
-		(read_empty_param(param_name, line_number, param_value_ptr, "adaptoff", verbose, mode) && Statesptr->acceleration == ON))
-	{
-		if (verbose == ON) printf("\nIncompatible timestep functions chosen (adaptoff and acceleration) - Check parameter file. Aborting\n");
-		exit(1);
 	}
 	if (read_empty_param(param_name, line_number, param_value_ptr, "chainageoff", verbose, mode))
 	{
@@ -429,13 +439,8 @@ void CheckParam(char* param_name, char* param_value_ptr, int line_number, Fnames
 		if (verbose == ON) printf("\nUsing Roe formulation for floodplain flow\n");
 		return;
 	}
-	if ((read_empty_param(param_name, line_number, param_value_ptr, "Roe", verbose, mode) && Statesptr->qlim == ON) ||
-		(read_empty_param(param_name, line_number, param_value_ptr, "adaptoff", verbose, mode) && Statesptr->Roe == ON) ||
-		(read_empty_param(param_name, line_number, param_value_ptr, "acceleration", verbose, mode) && Statesptr->Roe == ON))
-	{
-		if (verbose == ON) printf("\nIncompatible timestep functions chosen (adaptoff/qlim/acceleration and Roe) - Check parameter file. Aborting\n");
-		exit(1);
-	}
+	// (the Roe conflict checks that sat here were unreachable too; see the
+	// adaptoff and acceleration handlers above)
 	// MT: added to output adaptive timestep & qlimits & diffusive channel solver
 	if (read_empty_param(param_name, line_number, param_value_ptr, "toutput", verbose, mode))
 	{
@@ -1052,30 +1057,33 @@ void CheckParams(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Solver *Solv
 	if (Statesptr->start_ch_h == ON && Statesptr->startq == ON && verbose == ON) printf("\nWARNING: startq option overides ch_start_h values\n\n");
 	if (Statesptr->startfile == ON && Statesptr->startq == ON && verbose == ON) printf("\nWARNING: startfile H values overide startq values\n\n");
 	if (Statesptr->startfile == ON && Statesptr->start_ch_h == ON && verbose == ON) printf("\nWARNING: startfile H values overide ch_start_h values\n\n");
-	if (Statesptr->routing == ON && Statesptr->acceleration == OFF && Statesptr->SGC == OFF && verbose == ON) // CCS disable routing if not being used with inertial or SG model:
+	// Danu (2026-12-20): these checks change the configuration (routing off) or
+	// abort the run, so they run whether or not -v was given; only the warnings
+	// above are verbose-only. Before, a deck run without -v skipped them all.
+	if (Statesptr->routing == ON && Statesptr->acceleration == OFF && Statesptr->SGC == OFF) // CCS disable routing if not being used with inertial or SG model:
 	{
 		Statesptr->routing = OFF;
 		printf("\nWARNING: Routing must be used with inertial or subgrid models. Routing disabled.\n\n");
 	}
-	if (Statesptr->latlong == ON && Statesptr->SGC == OFF && verbose == ON) // CCS abort if trying to use latlong without SG:
+	if (Statesptr->latlong == ON && Statesptr->SGC == OFF) // CCS abort if trying to use latlong without SG:
 	{
-		printf("\nWARNING: Latlong must be used with subgrid model. Aborting...\n\n");
+		printf("\nERROR: Latlong must be used with subgrid model. Aborting...\n\n");
 		exit(1);
 	}
-	if (Statesptr->DamMode == ON && verbose == ON && Statesptr->SGC == OFF) // FEOL
+	if (Statesptr->DamMode == ON && Statesptr->SGC == OFF) // FEOL
 	{
-		printf("\nWARNING: Dam Mode Must be used with subgrid model. Aborting...\n\n");
+		printf("\nERROR: Dam Mode Must be used with subgrid model. Aborting...\n\n");
 		exit(1);
 	}
-	if (Statesptr->DamMode == ON && verbose == ON && Statesptr->DammaskRead == OFF) //FEOL
+	if (Statesptr->DamMode == ON && Statesptr->DammaskRead == OFF) //FEOL
 	{
-		printf("\nWARNING: Dam Mask missing. Aborting...\n\n");
+		printf("\nERROR: Dam Mask missing. Aborting...\n\n");
 		exit(1);
 	}
 
-	if (Statesptr->DammaskRead == ON && Statesptr->DamMode == OFF && verbose == ON) //FEOL
+	if (Statesptr->DammaskRead == ON && Statesptr->DamMode == OFF) //FEOL
 	{
-		printf("\nWARNING: Dam Params missing. Aborting ....\n\n");
+		printf("\nERROR: Dam Params missing. Aborting ....\n\n");
 		exit(1);
 	}
 

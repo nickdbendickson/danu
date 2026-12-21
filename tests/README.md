@@ -16,6 +16,8 @@ check_tolerances.py  a device run against the CPU run, within tolerances.txt (mm
 check_stage.py     the .stage / .velocity file of a device run against the CPU run's
 unit/              unit tests of header-only helpers (shell quoting, token parser,
                    OpenCL device selection); no build needed, one run_*.sh each
+check_input_guards.sh  the input and configuration guards: CheckParams acts without -v,
+                   bad checkpoints and off-grid gauges are rejected (runs in CI)
 tolerances.txt     the allowed difference per case and solver
 bench.py           times cases on the CPU, Danu's devices and GPUs (Mcell-steps/s)
 reference/         checksums of stock 8.3's CPU ACC, FV1 and DG2 output
