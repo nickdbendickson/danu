@@ -683,8 +683,12 @@ void LoadRiver(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, vector<Channel
 		if (Statesptr->chainagecalc == ON)
 		{
 			if (verbose == ON) printf("Cell size independent channel chainage calculations are ON.\n");
-			// adjust each dx by ratio calculated previously
-			for (i = 0; i < npoints; i++)
+			// adjust each dx by ratio calculated previously, one reach (between
+			// cross sections i and i+1) at a time: npoints-1 reaches. The loop
+			// ran to npoints and read cp[npoints] and rp[npoints], one past both
+			// arrays, for the last channel cell (whose dx is set below anyway)
+			// (Danu 2026-12-20, issue #44).
+			for (i = 0; i < npoints - 1; i++)
 			{
 				for (j = 0; j < csp->chsz; j++)
 				{
@@ -1702,6 +1706,14 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 		// Read locations of point sources or point free
 		if (buff[0] == 'P' || buff[0] == 'F')
 		{
+			// the point-source arrays hold maxpi entries; a .bci with more P/F
+			// lines used to write past them (Danu 2026-12-20, issue #47)
+			if (pi + 1 >= maxpi)
+			{
+				char why[160];
+				snprintf(why, sizeof why, "more than %d point sources (P/F lines) in the .bci file", maxpi);
+				danu_input_abort(why);
+			}
 			pi++;
 			fscanf(fp, "%" NUM_FMT"%" NUM_FMT"", &px, &py);
 			BCptr->xpi[pi] = (int)((px - Parptr->blx) / Parptr->dx);
@@ -1797,8 +1809,9 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 		}
 		// Fixed/Varying values/names for point sources
 		// Note these need to come after the boundary conditions in the code else both will get implemented! 
-		// I'm not convinced &&BCptr->xpi[pi]>-1&&pi>-1 is strict enough (JCN) 
-		else if (!STRCMPi(buff, "HFIX") && BCptr->xpi[pi] > -1 && pi > -1)
+		// I'm not convinced &&BCptr->xpi[pi]>-1&&pi>-1 is strict enough (JCN)
+		// Danu: pi > -1 is tested first, so xpi[-1] is not read on a line with no P/F before it
+		else if (!STRCMPi(buff, "HFIX") && pi > -1 && BCptr->xpi[pi] > -1)
 		{
 			//fscanf(fp,"%" NUM_FMT"",&BC_tmp);
 			sscanf(buff2, "%799s%799s", buff3, buff);
@@ -1806,14 +1819,14 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 			BCptr->PS_Val[pi] = BC_tmp;
 			BCptr->PS_Ident[pi] = HFIX2;
 		}
-		else if (!STRCMPi(buff, "QFIX") && BCptr->xpi[pi] > -1 && pi > -1)
+		else if (!STRCMPi(buff, "QFIX") && pi > -1 && BCptr->xpi[pi] > -1)
 		{
 			//fscanf(fp,"%" NUM_FMT"",&BC_tmp);
 			if (verbose == ON) printf("QFIX at point [%" NUM_FMT",%" NUM_FMT"] (%d,%d) %" NUM_FMT"\n", px, py, BCptr->xpi[pi], BCptr->ypi[pi], BC_tmp);
 			BCptr->PS_Val[pi] = BC_tmp;
 			BCptr->PS_Ident[pi] = QFIX4;
 		}
-		else if (!STRCMPi(buff, "QVAR") && BCptr->xpi[pi] > -1 && pi > -1)
+		else if (!STRCMPi(buff, "QVAR") && pi > -1 && BCptr->xpi[pi] > -1)
 		{
 			//fscanf(fp,"%s",buff);
 			sscanf(buff2, "%799s%799s", buff3, buff);
@@ -1822,7 +1835,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 			danu_copy_name_or_die(BCptr->PS_Name + pi * 80, 80, buff, "point-source QVAR series name");
 			BCptr->PS_Ident[pi] = QVAR5;
 		}
-		else if (!STRCMPi(buff, "HVAR") && BCptr->xpi[pi] > -1 && pi > -1)
+		else if (!STRCMPi(buff, "HVAR") && pi > -1 && BCptr->xpi[pi] > -1)
 		{
 			//fscanf(fp,"%s",buff);
 			sscanf(buff2, "%799s%799s", buff3, buff);
@@ -1830,7 +1843,7 @@ void LoadBCs(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, BoundCs *BCptr, 
 			danu_copy_name_or_die(BCptr->PS_Name + pi * 80, 80, buff, "point-source HVAR series name");
 			BCptr->PS_Ident[pi] = HVAR3;
 		}
-		else if (!STRCMPi(buff, "FREE") && BCptr->xpi[pi] > -1 && pi > -1 && Statesptr->SGC == ON)
+		else if (!STRCMPi(buff, "FREE") && pi > -1 && BCptr->xpi[pi] > -1 && Statesptr->SGC == ON)
 		{
 			// point FREE boundary for internal SGC boundaries
 			if (verbose == ON) printf("FREE at point [%" NUM_FMT",%" NUM_FMT"] (%d,%d) with slope %" NUM_FMT"\n", px, py, BCptr->xpi[pi], BCptr->ypi[pi], BC_tmp);
@@ -2403,13 +2416,19 @@ void LoadGauges(Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Stage *Locptr
 		if (Locptr->gauge_grid_y[i] < 0) Locptr->gauge_grid_y[i] = 0;
 		if (Locptr->gauge_grid_y[i] >= Parptr->ysz) Locptr->gauge_grid_y[i] = Parptr->ysz - 1;
 
-		// adjust distances if these will go off the domain - check these (Toby.D Checked and fixed!)
-		if ((Locptr->gauge_dir[i] == North || Locptr->gauge_dir[i] == South) && 
-			Locptr->gauge_grid_y[i] + Locptr->gauge_cells[i] > Parptr->ysz - 1)
-			Locptr->gauge_cells[i] = Parptr->ysz - 1 - Locptr->gauge_grid_y[i];
+		// Clamp the section to the domain along the axis it spans. CalcVirtualGauge
+		// (util.cpp) walks x for a North/South section (summing Qy on one row) and
+		// y for an East/West one (Qx on one column), over cells x..x+cells-1 /
+		// y..y+cells-1, so the last cell must be xsz-1 / ysz-1. The clamp used to
+		// bound the other axis: a N/S section near the east edge read past its row
+		// (and, on the last rows, past the Qy array) while one on the last rows
+		// was cut to nothing (Danu 2026-12-20, issue #45).
+		if ((Locptr->gauge_dir[i] == North || Locptr->gauge_dir[i] == South) &&
+			Locptr->gauge_grid_x[i] + Locptr->gauge_cells[i] > Parptr->xsz)
+			Locptr->gauge_cells[i] = Parptr->xsz - Locptr->gauge_grid_x[i];
 		else if ((Locptr->gauge_dir[i] == East || Locptr->gauge_dir[i] == West)
-			&& Locptr->gauge_grid_x[i] + Locptr->gauge_cells[i] > Parptr->xsz - 1)
-			Locptr->gauge_cells[i] = Parptr->xsz - 1 - Locptr->gauge_grid_x[i];
+			&& Locptr->gauge_grid_y[i] + Locptr->gauge_cells[i] > Parptr->ysz)
+			Locptr->gauge_cells[i] = Parptr->ysz - Locptr->gauge_grid_y[i];
 
 		// increment x and y positions of gauges - to measure the correct cell face
 		if (Locptr->gauge_dir[i] == East)

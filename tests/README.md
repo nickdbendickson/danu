@@ -13,6 +13,8 @@ refine_dem.py      makes the 5.2 million-cell case T07x3 (used by run_suite.sh)
 check_backends.sh  checks that need no GPU (PoCL will do): reference checksums, ACC and
                    FV1/FV2/DG2 back ends against the CPU solvers (runs in CI)
 check_tolerances.py  a device run against the CPU run, within tolerances.txt (mm)
+check_input_guards.sh  the input and configuration guards: CheckParams acts without -v,
+                   bad checkpoints and off-grid gauges are rejected (runs in CI)
 tolerances.txt     the allowed difference per case and solver
 bench.py           times cases on the CPU, Danu's devices and GPUs (Mcell-steps/s)
 reference/         checksums of stock 8.3's CPU ACC, FV1 and DG2 output

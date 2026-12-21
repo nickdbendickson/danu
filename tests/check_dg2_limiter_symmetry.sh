@@ -88,7 +88,10 @@ OMP_NUM_THREADS=1 "$LISFLOOD" sym.par >/dev/null 2>&1 || { echo "setup: lisflood
 SNAP=$(ls "$WORK"/out/sym-*.wd 2>/dev/null | sort | tail -1)
 [ -n "$SNAP" ] || { echo "setup: no depth snapshot produced"; exit 2; }
 
-python3 -I - "$SNAP" "$TOL" <<'PY'
+# `|| rc=$?`: under set -e a plain failing command would end the script here,
+# before the FAIL verdict below could be printed (issue #50)
+rc=0
+python3 -I - "$SNAP" "$TOL" <<'PY' || rc=$?
 import sys
 lines=open(sys.argv[1]).read().split('\n')[6:]
 A=[[float(x) for x in l.split()] for l in lines if l.strip()]
@@ -97,6 +100,5 @@ asym=max(abs(A[i][j]-A[j][i]) for i in range(N) for j in range(N))
 print(f"max|H - H^T| = {asym:.3e} m   (tol {tol:.0e})")
 sys.exit(0 if asym <= tol else 1)
 PY
-rc=$?
 [ $rc -eq 0 ] && echo "PASS: DG2 limiter preserves x/y symmetry" || echo "FAIL: DG2 limiter breaks x/y symmetry (stencil_minH_y bug?)"
 exit $rc
