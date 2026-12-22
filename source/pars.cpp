@@ -53,7 +53,7 @@ void ReadConfiguration
 	CheckParams(Fnameptr, Statesptr, Parptr, Solverptr, verbose);
 }
 
-int read_string_param(const char * current_param_name, const int line_number, char* param_value_ptr, const char* param_name, char* filename_ptr, int verbose, int mode)
+int read_string_param(const char * current_param_name, const int line_number, const char* param_value_ptr, const char* param_name, char* filename_ptr, int verbose, int mode)
 {
 	if (STRCMPi(param_name, current_param_name) == 0)
 	{
@@ -74,7 +74,7 @@ int read_string_param(const char * current_param_name, const int line_number, ch
 	return 0;
 }
 
-int read_numeric_param(const char * current_param_name, const int line_number, char* param_value_ptr, const char* param_name, NUMERIC_TYPE* numeric_param_ptr, int verbose, int mode)
+int read_numeric_param(const char * current_param_name, const int line_number, const char* param_value_ptr, const char* param_name, NUMERIC_TYPE* numeric_param_ptr, int verbose, int mode)
 {
 	if (STRCMPi(param_name, current_param_name) == 0)
 	{
@@ -92,7 +92,7 @@ int read_numeric_param(const char * current_param_name, const int line_number, c
 
 /// reads option [value] or option
 /// tries to read the option value, otherwise used default_value
-int read_numeric_param(const char * current_param_name, const int line_number, char* param_value_ptr, const char* param_name, NUMERIC_TYPE* numeric_param_ptr, int verbose, int mode, NUMERIC_TYPE default_value)
+int read_numeric_param(const char * current_param_name, const int line_number, const char* param_value_ptr, const char* param_name, NUMERIC_TYPE* numeric_param_ptr, int verbose, int mode, NUMERIC_TYPE default_value)
 {
 	if (STRCMPi(param_name, current_param_name) == 0)
 	{
@@ -107,7 +107,7 @@ int read_numeric_param(const char * current_param_name, const int line_number, c
 	return 0;
 }
 
-int read_integer_param(const char * current_param_name, const int line_number, char* param_value_ptr, const char* param_name, int* integer_param_ptr, int verbose, int mode)
+int read_integer_param(const char * current_param_name, const int line_number, const char* param_value_ptr, const char* param_name, int* integer_param_ptr, int verbose, int mode)
 {
 	if (STRCMPi(param_name, current_param_name) == 0)
 	{
@@ -123,7 +123,7 @@ int read_integer_param(const char * current_param_name, const int line_number, c
 	return 0;
 }
 
-int read_empty_param(const char * current_param_name, const int line_number, char* param_value_ptr, const char* param_name, int verbose, int mode)
+int read_empty_param(const char * current_param_name, const int line_number, const char* param_value_ptr, const char* param_name, int verbose, int mode)
 {
 	if (STRCMPi(param_name, current_param_name) == 0)
 	{
@@ -135,7 +135,7 @@ int read_empty_param(const char * current_param_name, const int line_number, cha
 
 //mode PARAM_FILE read from file
 //mode PARAM_CMD read from command line
-void CheckParam(char* param_name, char* param_value_ptr, int line_number, Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Solver *Solverptr, int verbose, int mode)
+void CheckParam(char* param_name, const char* param_value_ptr, int line_number, Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Solver *Solverptr, int verbose, int mode)
 {
 	//ignore these params - already handled
 	if (STRCMPi("v", param_name) == 0 ||
@@ -1030,7 +1030,7 @@ void CheckParam(char* param_name, char* param_value_ptr, int line_number, Fnames
 void ReadCommandLine(int argc, char *argv[], Fnames *Fnameptr, States *Statesptr, Pars *Parptr, Solver *Solverptr, int verbose)
 {
 	char* param_ptr;
-	char* param_value;
+	const char* param_value;
 	for (int i = 0; i < argc-1; i++)
 	{
 		if (argv[i][0] == '-')
