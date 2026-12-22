@@ -2,10 +2,10 @@
 # workflow's Windows job does on GitHub), test that it starts with nothing but
 # Windows on the path, and attach it to the GitHub release if the GitHub CLI is
 # installed and signed in.
-#   powershell -ExecutionPolicy Bypass -File windows_release.ps1 [-Tag v0.1.1] [-NoUpload]
+#   powershell -ExecutionPolicy Bypass -File windows_release.ps1 [-Tag v0.1.2] [-NoUpload]
 # Needs the Windows OpenCL runtime of the graphics driver at run time (the
 # normal driver installs it). The build has no NetCDF, so no dynamic rain.
-param([string]$Tag = 'v0.1.1', [switch]$NoUpload)
+param([string]$Tag = 'v0.1.2', [switch]$NoUpload)
 $ErrorActionPreference = 'Continue'
 $Repo = 'nickdbendickson/danu'
 $Here = Join-Path $HOME 'DamSuite\kit'
