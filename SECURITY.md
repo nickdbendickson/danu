@@ -67,8 +67,9 @@ no patch releases for older tags and no backports.
 | version | fixes |
 |---|---|
 | `main` | yes |
-| v0.1.1 | latest release; fixes land on `main` and ship in the next tag |
-| v0.1.0 | no; upgrade to v0.1.1 or build `main` |
+| v0.1.2 | latest release; fixes land on `main` and ship in the next tag |
+| v0.1.1 | no; upgrade to v0.1.2 or build `main` |
+| v0.1.0 | no; upgrade to v0.1.2 or build `main` |
 
 ## Issues inherited from LISFLOOD-FP 8.3
 
